@@ -1,3 +1,4 @@
+
 <?php
 require __DIR__ . '/vendor/autoload.php';
 use Dompdf\Dompdf;
@@ -27,7 +28,12 @@ $areaQuery = mysqli_query($conn, "
     FROM tbl_transac
     WHERE status_transac='For_Validation'
       AND ncvs='$NCVS'
-    ORDER BY area ASC
+    ORDER BY FIELD(area,
+        'Area-Lasting',
+        'Area-Cementing',
+        'Area-Finishing',
+        'Area-CTPAT'
+    )
 ");
 
 $areas = [];
@@ -96,7 +102,23 @@ foreach ($areas as $AREA_NAME) {
         WHERE status_transac='For_Validation'
           AND ncvs='$NCVS'
           AND area='$AREA_NAME'
-        ORDER BY last_update DESC
+        ORDER BY
+            CASE
+                WHEN status_set = 'SET' THEN 1
+                WHEN status_set = 'NON-SET' THEN 2
+                ELSE 3
+            END,
+            CASE
+                WHEN category LIKE 'SA.UPR.%' THEN 1
+                WHEN category LIKE 'SA.BTM.%' THEN 2
+                WHEN category LIKE 'SA.UCI.%' THEN 3
+                WHEN category LIKE 'SA.UTS.%' THEN 4
+                ELSE 5
+            END,
+            style_name ASC,
+            category ASC,
+            size ASC,
+            last_update DESC
     ");
 
     $no = 1;

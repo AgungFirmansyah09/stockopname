@@ -61,8 +61,17 @@ require_once __DIR__ . '/function.php';
                             </a>
                         </li>
 
+                        
+
                         <!-- Final data SO - hanya Admin -->
                         <?php if ($authorize === 'Admin'): ?>
+
+                        <li class="nav-item">
+                            <a href="input-sm.php" class="nav-link">
+                                <i class="far fa-circle nav-icon"></i>
+                                <p>Stock Awal SM</p>
+                            </a>
+                        </li>
                         <li class="nav-item">
                             <a href="input-final-data.php" class="nav-link">
                                 <i class="far fa-circle nav-icon"></i>

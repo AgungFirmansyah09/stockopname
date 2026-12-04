@@ -12,7 +12,29 @@ $sql = "
     FROM tbl_transac
     WHERE status_transac='For_Validation'
       AND ncvs='$NCVS'
-    ORDER BY area ASC, style_name ASC, size ASC
+    ORDER BY
+        FIELD(area,
+            'Area-Lasting',
+            'Area-Cementing',
+            'Area-Finishing',
+            'Area-CTPAT'
+        ),
+        CASE
+            WHEN status_set = 'SET' THEN 1
+            WHEN status_set = 'NON-SET' THEN 2
+            ELSE 3
+        END,
+        CASE
+            WHEN category LIKE 'SA.UPR.%' THEN 1
+            WHEN category LIKE 'SA.BTM.%' THEN 2
+            WHEN category LIKE 'SA.UCI.%' THEN 3
+            WHEN category LIKE 'SA.UTS.%' THEN 4
+            ELSE 5
+        END,
+        style_name ASC,
+        category ASC,
+        size ASC,
+        last_update DESC
 ";
 
 $query = mysqli_query($conn, $sql);

@@ -8,11 +8,34 @@ checkAuth();
 if (isset($_GET['ncvs'])) {
     $ncvs = $_GET['ncvs'];
     $sql = "
-      SELECT * FROM tbl_transac
+    SELECT *
+      FROM tbl_transac
       WHERE status_transac = 'For_Validation'
-        AND ncvs = '". mysqli_real_escape_string($conn, $ncvs) ."'
-      ORDER BY last_update DESC
-    ";
+        AND ncvs = '" . mysqli_real_escape_string($conn, $ncvs) . "'
+      ORDER BY
+          FIELD(area,
+              'Area-Lasting',
+              'Area-Cementing',
+              'Area-Finishing',
+              'Area-CTPAT'
+          ),
+          CASE
+              WHEN status_set = 'SET' THEN 1
+              WHEN status_set = 'NON-SET' THEN 2
+              ELSE 3
+          END,
+          CASE
+              WHEN category LIKE 'SA.UPR.%' THEN 1
+              WHEN category LIKE 'SA.BTM.%' THEN 2
+              WHEN category LIKE 'SA.UCI.%' THEN 3
+              WHEN category LIKE 'SA.UTS.%' THEN 4
+              ELSE 5
+          END,
+          style_name ASC,
+          category ASC,
+          size ASC,
+          last_update DESC
+      ";
     $res = mysqli_query($conn, $sql);
     $out = [];
     while ($r = mysqli_fetch_assoc($res)) {
