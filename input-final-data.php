@@ -122,13 +122,13 @@ $Data_Final = mysqli_query($conn, "SELECT *
       <div class="container-fluid">
         <div class="row mb-2">
           <div class="col-sm-6">
-            <h1>Final Data SO 2025</h1>
+            <h1>Final Data SO</h1>
           </div>
           <div class="col-sm-6">
             <ol class="breadcrumb float-sm-right">
               <li class="breadcrumb-item"><a href="index.php">Home</a></li>
               <li class="breadcrumb-item">Input Data</li>
-              <li class="breadcrumb-item active">Final Data SO 2025</li>
+              <li class="breadcrumb-item active">Final Data SO</li>
             </ol>
           </div>
         </div>
@@ -144,7 +144,7 @@ $Data_Final = mysqli_query($conn, "SELECT *
             <!-- Form Stock Opname elements -->
             <div class="card card-primary">
               <div class="card-header">
-                <h3 class="card-title">Input data Final Data SO 2025</h3>
+                <h3 class="card-title">Input data Final Data SO</h3>
               </div>
               <!-- /.card-header -->
               <!-- form start -->
@@ -171,7 +171,7 @@ $Data_Final = mysqli_query($conn, "SELECT *
 
             <div class="card">
                 <div class="card-header">
-                    <h3 class="card-title">Data Final SO 2025</h3>
+                    <h3 class="card-title">Data Final SO</h3>
                 </div>
                 <div class="card-body">
 

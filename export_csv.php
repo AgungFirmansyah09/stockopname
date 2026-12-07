@@ -6,14 +6,29 @@ if (!isset($_GET['ncvs']) || $_GET['ncvs'] === "") {
 }
 
 $NCVS = mysqli_real_escape_string($conn, $_GET['ncvs']);
+$areaParam = $_GET['area'] ?? '';
+
+// === BANGUN KONDISI FILTER AREA ===
+$areaCondition = "";
+if (!empty($areaParam)) {
+    $areaArray = array_map(function($item) use ($conn) {
+        return "'" . mysqli_real_escape_string($conn, trim($item)) . "'";
+    }, explode(',', $areaParam));
+
+    $areaIn = implode(',', $areaArray);
+    $areaCondition = " AND area IN ($areaIn) ";
+}
 
 $sql = "
     SELECT ncvs, area, style_name, size, qty, category, status_set
     FROM tbl_transac
     WHERE status_transac='For_Validation'
       AND ncvs='$NCVS'
+      $areaCondition
     ORDER BY
         FIELD(area,
+            'Area-SM1',
+            'Area-SM2',
             'Area-Lasting',
             'Area-Cementing',
             'Area-Finishing',

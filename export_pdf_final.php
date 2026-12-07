@@ -10,6 +10,18 @@ if (!isset($_GET['ncvs']) || $_GET['ncvs'] === "") {
 }
 
 $NCVS = mysqli_real_escape_string($conn, $_GET['ncvs']);
+$areaParam = $_GET['area'] ?? '';
+
+// === BANGUN KONDISI FILTER AREA ===
+$areaCondition = "";
+if (!empty($areaParam)) {
+    $areaArray = array_map(function($item) use ($conn) {
+        return "'" . mysqli_real_escape_string($conn, trim($item)) . "'";
+    }, explode(',', $areaParam));
+
+    $areaIn = implode(',', $areaArray);
+    $areaCondition = " AND area IN ($areaIn) ";
+}
 
 // === TENTUKAN PROD DARI DIGIT PERTAMA NCVS ===
 $firstDigit = substr($NCVS, 0, 1);
@@ -21,18 +33,31 @@ if ($firstDigit == "1") {
     $PROD = "Production ?";
 }
 
-// === AMBIL LIST AREA UNIK ===
+// === AMBIL LIST AREA UNIK SESUAI FILTER ===
 $areaQuery = mysqli_query($conn, "
     SELECT DISTINCT area 
     FROM tbl_transac
     WHERE status_transac='For_Validation'
       AND ncvs='$NCVS'
-    ORDER BY area ASC
+      $areaCondition
+    ORDER BY FIELD(area,
+        'Area-SM1',
+        'Area-SM2',
+        'Area-Lasting',
+        'Area-Cementing',
+        'Area-Finishing',
+        'Area-CTPAT'
+    )
 ");
 
 $areas = [];
 while ($ar = $areaQuery->fetch_assoc()) {
     $areas[] = $ar['area'];
+}
+
+// Cegah PDF kosong/error jika tidak ada data pada filter tersebut
+if (empty($areas)) {
+    die("Tidak ada data ditemukan untuk NCVS dan Area yang dipilih.");
 }
 
 // === TEMPLATE HEADER PER HALAMAN ===
@@ -83,8 +108,9 @@ function headerTemplate($AREA, $NCVS, $PROD) {
 
 // === MULAI BANGUN PDF HTML ===
 $html = "";
+$totalAreas = count($areas);
 
-foreach ($areas as $AREA_NAME) {
+foreach ($areas as $index => $AREA_NAME) {
 
     // Tambahkan header untuk halaman ini
     $html .= headerTemplate($AREA_NAME, $NCVS, $PROD);
@@ -149,8 +175,10 @@ foreach ($areas as $AREA_NAME) {
     // Tutup table
     $html .= "</tbody></table>";
 
-    // Tambahkan PAGE BREAK jika masih ada area berikutnya
-    $html .= "<div style='page-break-after: always;'></div>";
+    // Tambahkan PAGE BREAK hanya jika BUKAN halaman terakhir (mencegah halaman kosong ekstra di akhir PDF)
+    if ($index < $totalAreas - 1) {
+        $html .= "<div style='page-break-after: always;'></div>";
+    }
 }
 
 // === RENDER DOMPDF ===
@@ -163,6 +191,5 @@ $dompdf->setPaper('A4', 'portrait');
 $dompdf->render();
 
 // download
-$dompdf->stream("stock_opname_Final_$NCVS.pdf", ["Attachment" => false]);
-
+$dompdf->stream("stock_opname_$NCVS.pdf", ["Attachment" => false]);
 ?>

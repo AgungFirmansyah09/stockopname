@@ -661,4 +661,161 @@ if (isset($_POST['upload-final-data'])) {
     header("Location: input-final-data.php");
     exit;
 }
+
+
+// ==========================================
+//  UPLOAD DATA AWAL SUPERMARKET
+// ==========================================
+if (isset($_POST['upload-data-sm'])) {
+
+    // ================================
+    // VALIDASI FILE
+    // ================================
+    if (!isset($_FILES['file_csv']) || $_FILES['file_csv']['error'] !== UPLOAD_ERR_OK) {
+        $_SESSION['red_notif'] = "Gagal upload file.";
+        header("Location: input-sm.php");
+        exit;
+    }
+
+    $updated_by     = mysqli_real_escape_string($conn, $_POST['updated_by']);
+    $status_transac = mysqli_real_escape_string($conn, $_POST['status_transac']);
+
+    $filename = $_FILES['file_csv']['tmp_name'];
+    if (!file_exists($filename)) {
+        $_SESSION['red_notif'] = "File tidak ditemukan.";
+        header("Location: input-sm.php");
+        exit;
+    }
+
+    // ================================
+    // BACA CSV
+    // ================================
+    $file = fopen($filename, "r");
+
+    // Lewati header
+    fgetcsv($file);
+
+    $seen     = []; // deteksi duplikat dalam file
+    $fileRows = [];
+    $fileDup  = 0;
+    $fileOk   = 0;
+
+    while (($row = fgetcsv($file)) !== false) {
+
+        // Pastikan minimal 7 kolom
+        $row = array_pad($row, 7, "");
+
+        // Hilangkan BOM
+        $row[0] = preg_replace('/^\xEF\xBB\xBF/', '', $row[0]);
+
+        // TRIM semua data
+        $ncvs     = trim($row[0]);
+        $style    = trim($row[1]);
+        $size     = trim($row[2]);
+        $qty      = trim($row[3]); // QTY STRING
+        $category = trim($row[4]); // CATEGORY langsung pakai file
+        $material = trim($row[5]);
+        $area     = trim($row[6]);
+
+        // Skip full blank row
+        if ($ncvs === "" && $style === "" && $size === "") continue;
+
+        // Format size menjadi 3 digit dengan awalan '0' jika tidak kosong
+        if ($size !== "") {
+            $size = str_pad($size, 3, "0", STR_PAD_LEFT);
+        }
+
+        // KEY unik untuk deteksi duplikat dalam file
+        $key = "$ncvs|$style|$size|$category|$material|$area|$qty";
+
+        if (isset($seen[$key])) {
+            $fileDup++;
+            continue;
+        }
+
+        $seen[$key] = 1;
+
+        $fileRows[] = [
+            $ncvs, $style, $size, $qty, $category, $material, $area
+        ];
+
+        $fileOk++;
+    }
+
+    fclose($file);
+
+    // ================================
+    // PREPARED STATEMENTS
+    // ================================
+    $checkSql = "
+        SELECT id_transac FROM tbl_transac
+        WHERE ncvs=? AND style_name=? AND size=? 
+          AND category=? AND status_set=? AND area=? 
+          AND qty=? AND status_transac=?
+    ";
+    $checkStmt = mysqli_prepare($conn, $checkSql);
+
+    $insertSql = "
+        INSERT INTO tbl_transac
+        (ncvs, style_name, size, qty, category, status_set, area, updated_by, status_transac)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ";
+    $insertStmt = mysqli_prepare($conn, $insertSql);
+
+    $inserted = 0;
+    $dbDup    = 0;
+
+    // ================================
+    // PROSES DATA
+    // ================================
+    foreach ($fileRows as $r) {
+
+        list($ncvs, $style, $size, $qty, $category, $material, $area) = $r;
+
+        // === CEK APAKAH SUDAH ADA DI DATABASE ===
+        mysqli_stmt_bind_param(
+            $checkStmt,
+            "ssssssss", // semua string
+            $ncvs, $style, $size, $category, $material, $area, $qty, $status_transac
+        );
+        mysqli_stmt_execute($checkStmt);
+        mysqli_stmt_store_result($checkStmt);
+
+        if (mysqli_stmt_num_rows($checkStmt) > 0) {
+            $dbDup++;
+            continue;
+        }
+
+        // === INSERT DATA BARU ===
+        mysqli_stmt_bind_param(
+            $insertStmt,
+            "sssssssss", // semua string!
+            $ncvs, $style, $size, $qty,
+            $category, $material, $area,
+            $updated_by, $status_transac
+        );
+        mysqli_stmt_execute($insertStmt);
+
+        $inserted++;
+    }
+
+    // ================================
+    // NOTIF
+    // ================================
+    if ($inserted > 0) {
+        $_SESSION['green_notif'] =
+        "Upload selesai.<br>
+         Data baru masuk: <b>$inserted</b><br>
+         Duplikat dalam file: <b>$fileDup</b><br>
+         Duplikat database: <b>$dbDup</b>";
+    } else {
+        $_SESSION['red_notif'] =
+        "Tidak ada data baru yang masuk.<br>
+         Duplikat dalam file: <b>$fileDup</b><br>
+         Duplikat database: <b>$dbDup</b>";
+    }
+
+    header("Location: input-sm.php");
+    exit;
+}
 ?>
