@@ -568,6 +568,11 @@ if (isset($_POST['upload-final-data'])) {
         // Skip full blank row
         if ($ncvs === "" && $style === "" && $size === "") continue;
 
+        // Format size menjadi 3 digit dengan awalan '0' jika tidak kosong
+        if ($size !== "") {
+            $size = str_pad($size, 3, "0", STR_PAD_LEFT);
+        }
+
         // KEY unik untuk deteksi duplikat dalam file
         $key = "$ncvs|$style|$size|$category|$material|$area|$qty";
 

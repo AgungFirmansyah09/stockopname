@@ -191,5 +191,5 @@ $dompdf->setPaper('A4', 'portrait');
 $dompdf->render();
 
 // download
-$dompdf->stream("stock_opname_$NCVS.pdf", ["Attachment" => false]);
+$dompdf->stream("SO-Validation_$AREA_NAME-$NCVS.pdf", ["Attachment" => false]);
 ?>

@@ -1,15 +1,96 @@
-
 <?php
 require_once __DIR__ . '/function.php';
-require_once 'auth.php';
-
+require_once __DIR__ . '/auth.php';
 checkAuth();
 
-$ncvs = $_GET['ncvs'] ?? '';
+/*
+ * Endpoint AJAX internal:
+ * detail-data.php?action=fetch&ncvs=101&area=Area-SM1&status=both
+ * Status yang didukung: both, For_Validation, Final_SO.
+ * Halaman report-validation.php tetap terpisah dan tidak diubah.
+ */
+if (isset($_GET['action']) && $_GET['action'] === 'fetch') {
+    header('Content-Type: application/json; charset=utf-8');
 
-if ($ncvs === '') {
-    die("NCVS tidak ditemukan! Silakan kembali ke dashboard.");
+    $ncvsRaw = trim((string)($_GET['ncvs'] ?? ''));
+    $areaRaw = trim((string)($_GET['area'] ?? ''));
+    $statusRaw = strtolower(trim((string)($_GET['status'] ?? 'both')));
+
+    if ($ncvsRaw === '' || !preg_match('/^\d+$/', $ncvsRaw)) {
+        http_response_code(400);
+        echo json_encode(['error' => 'Parameter NCVS tidak valid.']);
+        exit;
+    }
+
+    $statusConditions = [
+        'both' => "LOWER(TRIM(status_transac)) IN ('for_validation', 'final_so')",
+        'for_validation' => "LOWER(TRIM(status_transac)) = 'for_validation'",
+        'final_so' => "LOWER(TRIM(status_transac)) = 'final_so'"
+    ];
+    if (!isset($statusConditions[$statusRaw])) {
+        http_response_code(400);
+        echo json_encode(['error' => 'Status transaksi tidak valid.']);
+        exit;
+    }
+
+    $allowedAreas = ['Area-SM1', 'Area-SM2', 'Area-Lasting', 'Area-Cementing', 'Area-Finishing', 'Area-CTPAT'];
+    $areaCondition = '';
+    if ($areaRaw !== '') {
+        $areaValues = array_values(array_unique(array_filter(array_map('trim', explode(',', $areaRaw)), function ($v) { return $v !== ''; })));
+        foreach ($areaValues as $areaValue) {
+            if (!in_array($areaValue, $allowedAreas, true)) {
+                http_response_code(400);
+                echo json_encode(['error' => 'Parameter Area tidak valid.']);
+                exit;
+            }
+        }
+        if ($areaValues) {
+            $quotedAreas = array_map(function ($value) use ($conn) {
+                return "'" . mysqli_real_escape_string($conn, $value) . "'";
+            }, $areaValues);
+            $areaCondition = ' AND area IN (' . implode(',', $quotedAreas) . ')';
+        }
+    }
+
+    $ncvs = (int)$ncvsRaw;
+    $statusCondition = $statusConditions[$statusRaw];
+    $sql = "SELECT *
+            FROM tbl_transac
+            WHERE CAST(ncvs AS UNSIGNED) = {$ncvs}
+              AND {$statusCondition}
+              {$areaCondition}
+            ORDER BY
+              FIELD(area, 'Area-SM1', 'Area-SM2', 'Area-Lasting', 'Area-Cementing', 'Area-Finishing', 'Area-CTPAT'),
+              CASE WHEN LOWER(TRIM(status_transac)) = 'for_validation' THEN 1 ELSE 2 END,
+              CASE WHEN status_set = 'SET' THEN 1 WHEN status_set = 'NON-SET' THEN 2 ELSE 3 END,
+              CASE WHEN category LIKE 'SA.UPR.%' THEN 1 WHEN category LIKE 'SA.BTM.%' THEN 2 WHEN category LIKE 'SA.UCI.%' THEN 3 WHEN category LIKE 'SA.UTS.%' THEN 4 ELSE 5 END,
+              style_name ASC, category ASC, size ASC, last_update DESC";
+
+    $result = mysqli_query($conn, $sql);
+    if (!$result) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Query database gagal.']);
+        exit;
+    }
+
+    $rows = [];
+    while ($row = mysqli_fetch_assoc($result)) {
+        $rows[] = $row;
+    }
+    echo json_encode($rows);
+    exit;
 }
+
+$ncvs = trim((string)($_GET['ncvs'] ?? ''));
+$area = trim((string)($_GET['area'] ?? ''));
+$status = strtolower(trim((string)($_GET['status'] ?? 'both')));
+if ($ncvs === '' || !preg_match('/^\d+$/', $ncvs)) {
+    die('NCVS tidak ditemukan atau tidak valid! Silakan kembali ke dashboard.');
+}
+if (!in_array($status, ['both', 'for_validation', 'final_so'], true)) {
+    $status = 'both';
+}
+$statusLabel = $status === 'both' ? 'Stock Awal & Final Audit' : ($status === 'final_so' ? 'Final Audit' : 'Stock Awal');
 ?>
 
 <!DOCTYPE html>
@@ -172,8 +253,7 @@ if ($ncvs === '') {
                             <div class="card-header">
 
                                 <h3 class="card-title">
-                                    Detail Data NCVS:
-                                    <?= htmlspecialchars($ncvs, ENT_QUOTES, 'UTF-8'); ?>
+                                    Detail Data NCVS: <?= htmlspecialchars($ncvs, ENT_QUOTES, 'UTF-8'); ?>
                                 </h3>
 
                             </div>
@@ -184,10 +264,9 @@ if ($ncvs === '') {
 
                                     <div class="col-md-6">
 
-                                        <h5>
-                                            <strong>NCVS:</strong>
-                                            <?= htmlspecialchars($ncvs, ENT_QUOTES, 'UTF-8'); ?>
-                                        </h5>
+                                        <h5><strong>NCVS:</strong> <?= htmlspecialchars($ncvs, ENT_QUOTES, 'UTF-8'); ?></h5>
+                                        <h6><strong>Area:</strong> <?= htmlspecialchars($area !== '' ? $area : 'Semua Area', ENT_QUOTES, 'UTF-8'); ?></h6>
+                                        <h6><strong>Jenis Data:</strong> <?= htmlspecialchars($statusLabel, ENT_QUOTES, 'UTF-8'); ?></h6>
 
                                     </div>
 
@@ -227,6 +306,7 @@ if ($ncvs === '') {
                                                 <th>No</th>
                                                 <th>NCVS</th>
                                                 <th>Area</th>
+                                                <th>Status Transaksi</th>
                                                 <th>Style</th>
                                                 <th>Kategori</th>
                                                 <th>Status Set</th>
@@ -239,7 +319,7 @@ if ($ncvs === '') {
                                         <tbody id="dataBody">
 
                                             <tr>
-                                                <td colspan="8" class="text-center">
+                                                <td colspan="9" class="text-center">
                                                     Loading data...
                                                 </td>
                                             </tr>
@@ -308,168 +388,73 @@ if ($ncvs === '') {
 
 <!-- AJAX LOAD DATA -->
 <script>
-
 $(document).ready(function() {
-
     const ncvs = <?= json_encode($ncvs); ?>;
+    const area = <?= json_encode($area); ?>;
+    const status = <?= json_encode($status); ?>;
+    const tbody = document.getElementById('dataBody');
 
-    const tbody = document.getElementById("dataBody");
+    const params = new URLSearchParams({
+        action: 'fetch',
+        ncvs: ncvs,
+        area: area,
+        status: status
+    });
 
-
-    // Fungsi keamanan output
-    function escapeHtml(value) {
-
-        return String(value ?? '').replace(/[&<>"']/g, function(char) {
-
-            return {
-                '&': '&amp;',
-                '<': '&lt;',
-                '>': '&gt;',
-                '"': '&quot;',
-                "'": '&#039;'
-            }[char];
-
-        });
-
-    }
-
-
-    // Ambil data dari report-validation.php
-    fetch("report-validation.php?ncvs=" + encodeURIComponent(ncvs))
-
+    fetch('detail-data.php?' + params.toString())
         .then(response => {
-
-            if (!response.ok) {
-                throw new Error("HTTP Error: " + response.status);
-            }
-
+            if (!response.ok) throw new Error('HTTP Error: ' + response.status);
             return response.json();
-
         })
-
         .then(data => {
-
-            tbody.innerHTML = "";
-
-
-            // Jika data kosong
+            tbody.innerHTML = '';
             if (!Array.isArray(data) || data.length === 0) {
-
-                tbody.innerHTML = `
-                    <tr>
-                        <td colspan="8" class="text-center py-3 text-muted">
-                            Tidak ada data ditemukan.
-                        </td>
-                    </tr>
-                `;
-
+                tbody.innerHTML = '<tr><td colspan="9" class="text-center py-3 text-muted">Tidak ada data ditemukan.</td></tr>';
                 return;
-
             }
 
-
-            let no = 1;
-
-
-            // Tampilkan data
-            data.forEach(r => {
-
-                const row = document.createElement("tr");
-
+            data.forEach((r, index) => {
+                const row = document.createElement('tr');
                 const values = [
-
-                    no++,
+                    index + 1,
                     r.ncvs,
                     r.area,
+                    r.status_transac,
                     r.style_name,
-
                     `${r.category ?? ''}.${r.style_name ?? ''}.${r.size ?? ''}`,
-
                     r.status_set,
                     r.size,
                     r.qty
-
                 ];
-
-
                 values.forEach(value => {
-
-                    const td = document.createElement("td");
-
+                    const td = document.createElement('td');
                     td.textContent = value ?? '';
-
                     row.appendChild(td);
-
                 });
-
-
                 tbody.appendChild(row);
-
             });
 
-
-            // Initialize DataTables
             $('#example1').DataTable({
-
                 responsive: true,
-
                 autoWidth: false,
-
                 scrollX: true,
-
                 pageLength: 25,
-
                 lengthChange: true,
-
                 ordering: true,
-
                 searching: true,
-
                 info: true,
-
                 order: []
-
             });
-
         })
-
         .catch(error => {
-
-            console.error("AJAX Error:", error);
-
-            tbody.innerHTML = `
-                <tr>
-                    <td colspan="8" class="text-center text-danger">
-                        Gagal mengambil data.
-                    </td>
-                </tr>
-            `;
-
+            console.error('AJAX Error:', error);
+            tbody.innerHTML = '<tr><td colspan="9" class="text-center text-danger">Gagal mengambil data. Periksa koneksi database atau query.</td></tr>';
         });
 
-
-
-    // EXPORT PDF
-    document.getElementById("btnExportPdf").addEventListener("click", function() {
-
-        window.open(
-            "export_pdf.php?ncvs=" + encodeURIComponent(ncvs),
-            "_blank"
-        );
-
-    });
-
-
-    // EXPORT EXCEL / CSV
-    document.getElementById("btnExportCsv").addEventListener("click", function() {
-
-        window.location.href =
-            "export_csv.php?ncvs=" + encodeURIComponent(ncvs);
-
-    });
-
+    const exportParams = new URLSearchParams({ ncvs: ncvs, area: area, status: status });
+    document.getElementById('btnExportPdf').href = 'export_pdf.php?' + exportParams.toString();
+    document.getElementById('btnExportCsv').href = 'export_csv.php?' + exportParams.toString();
 });
-
 </script>
 
 

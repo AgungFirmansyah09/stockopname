@@ -1,19 +1,17 @@
-
 <?php
 require_once __DIR__ . '/function.php';
 require_once __DIR__ . '/auth.php';
-
 checkAuth();
 
 /*
-|--------------------------------------------------------------------------
-| QUERY STOCK OPNAME
-|--------------------------------------------------------------------------
-| For_validation = Stock Awal
-| Final_SO       = Final Audit
-| Perbandingan berdasarkan:
-| NCVS + Area + Style + Category + Status Set + Size
-*/
+ * Pembagian dashboard:
+ * Upper-1 : NCVS 101-116
+ * Upper-2 : NCVS 201-209
+ * Assy    : Area-Lasting, Area-Cementing, Area-Finishing, Area-CTPAT
+ * SM-1    : Area-SM1
+ * SM-2    : Area-SM2
+ * For_validation = Stock Awal, Final_SO = Final Audit
+ */
 
 $sql = "
     SELECT
@@ -26,1288 +24,710 @@ $sql = "
         LOWER(TRIM(status_transac)) AS status_key,
         SUM(qty) AS total_qty
     FROM tbl_transac
-    WHERE LOWER(TRIM(status_transac)) IN ('for_validation', 'final_so')
+    WHERE
+        LOWER(TRIM(status_transac)) IN ('for_validation', 'final_so')
+        AND (
+            CAST(ncvs AS UNSIGNED) BETWEEN 101 AND 116
+            OR CAST(ncvs AS UNSIGNED) BETWEEN 201 AND 209
+        )
     GROUP BY
-        ncvs,
-        area,
-        style_name,
-        category,
-        status_set,
-        size,
+        ncvs, area, style_name, category, status_set, size,
         LOWER(TRIM(status_transac))
-    ORDER BY CAST(ncvs AS UNSIGNED) ASC
 ";
 
 $result = mysqli_query($conn, $sql);
-
 if (!$result) {
-    die('Query Error: ' . mysqli_error($conn));
+    die('Query Error: ' . htmlspecialchars(mysqli_error($conn)));
 }
 
-/*
-|--------------------------------------------------------------------------
-| PENAMPUNG DATA
-|--------------------------------------------------------------------------
-*/
-
-$stockData = [
-    'For_validation' => [],
-    'Final_SO' => []
+$departments = [
+    'assy' => ['name' => 'Assy', 'areas' => ['Area-Lasting', 'Area-Cementing', 'Area-Finishing', 'Area-CTPAT']],
+    'sm1'  => ['name' => 'SM-1', 'areas' => ['Area-SM1']],
+    'sm2'  => ['name' => 'SM-2', 'areas' => ['Area-SM2']]
 ];
 
+$dashboard = [
+    'upper1' => ['name' => 'Upper-1', 'departments' => []],
+    'upper2' => ['name' => 'Upper-2', 'departments' => []]
+];
+
+foreach ($dashboard as $upperKey => &$upper) {
+    foreach ($departments as $deptKey => $dept) {
+        $upper['departments'][$deptKey] = [
+            'name' => $dept['name'],
+            'stock' => 0,
+            'audit' => 0,
+            'match' => 0,
+            'rate' => 0
+        ];
+    }
+    $upper['total_stock'] = 0;
+    $upper['total_audit'] = 0;
+    $upper['total_match'] = 0;
+    $upper['rate'] = 0;
+}
+unset($upper);
+
 $itemData = [];
+$ncvsDetail = []; // Data grafik modal: per Upper, departemen, dan NCVS.
+
+/**
+ * Normalisasi identitas item untuk pencocokan Stock Awal vs Final Audit.
+ * Mengabaikan beda kapitalisasi dan spasi berulang, tetapi tetap mempertahankan
+ * nilai identitas (termasuk Status Set dan Size) sebagai syarat match.
+ */
+function normalizeMatchField($value) {
+    $value = trim((string)$value);
+    $value = preg_replace('/\s+/u', ' ', $value);
+    if (function_exists('mb_strtoupper')) {
+        return mb_strtoupper($value, 'UTF-8');
+    }
+    return strtoupper($value);
+}
 
 while ($row = mysqli_fetch_assoc($result)) {
+    $ncvsNumber = (int)$row['ncvs'];
 
-    $ncvs = trim((string)$row['ncvs']);
-    $qty = (float)$row['total_qty'];
-
-    $status = ($row['status_key'] === 'for_validation')
-        ? 'For_validation'
-        : 'Final_SO';
-
-    // Total quantity per NCVS untuk grafik
-    if (!isset($stockData[$status][$ncvs])) {
-        $stockData[$status][$ncvs] = 0;
+    if ($ncvsNumber >= 101 && $ncvsNumber <= 116) {
+        $upperKey = 'upper1';
+    } elseif ($ncvsNumber >= 201 && $ncvsNumber <= 209) {
+        $upperKey = 'upper2';
+    } else {
+        continue;
     }
 
-    $stockData[$status][$ncvs] += $qty;
+    $area = trim((string)$row['area']);
+    $deptKey = null;
+    foreach ($departments as $key => $dept) {
+        if (in_array($area, $dept['areas'], true)) {
+            $deptKey = $key;
+            break;
+        }
+    }
 
-    // Identitas item yang dibandingkan
-    // status_set WAJIB ikut menjadi bagian identitas
-    $itemKey = json_encode([
-        $ncvs,
-        $row['area'],
-        $row['style_name'],
-        $row['category'],
-        $row['status_set'],
-        $row['size']
-    ], JSON_UNESCAPED_UNICODE);
+    // Dashboard hanya menampilkan Assy, SM-1, dan SM-2.
+    if ($deptKey === null) {
+        continue;
+    }
+
+    $qty = (float)$row['total_qty'];
+    $statusKey = strtolower(trim((string)$row['status_key']));
+
+    $ncvsKey = (string)(int)$row['ncvs'];
+    if (!isset($ncvsDetail[$upperKey][$deptKey][$ncvsKey])) {
+        $ncvsDetail[$upperKey][$deptKey][$ncvsKey] = ['stock' => 0, 'audit' => 0];
+    }
+    if ($statusKey === 'for_validation') {
+        $ncvsDetail[$upperKey][$deptKey][$ncvsKey]['stock'] += $qty;
+    } elseif ($statusKey === 'final_so') {
+        $ncvsDetail[$upperKey][$deptKey][$ncvsKey]['audit'] += $qty;
+    }
+
+    // Kunci identitas item: NCVS + Area + Style + Category + Status Set + Size.
+    // Normalisasi mencegah item gagal match hanya karena kapitalisasi/spasi berbeda.
+    $itemIdentity = [
+        (string)$ncvsNumber,
+        normalizeMatchField($area),
+        normalizeMatchField($row['style_name']),
+        normalizeMatchField($row['category']),
+        normalizeMatchField($row['status_set']),
+        normalizeMatchField($row['size'])
+    ];
+    $itemKey = json_encode($itemIdentity, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
     if (!isset($itemData[$itemKey])) {
         $itemData[$itemKey] = [
-            'ncvs' => $ncvs,
+            'upper' => $upperKey,
+            'department' => $deptKey,
             'stock' => 0,
             'audit' => 0
         ];
     }
 
-    if ($status === 'For_validation') {
+    if ($statusKey === 'for_validation') {
+        $dashboard[$upperKey]['departments'][$deptKey]['stock'] += $qty;
         $itemData[$itemKey]['stock'] += $qty;
-    } else {
+    } elseif ($statusKey === 'final_so') {
+        $dashboard[$upperKey]['departments'][$deptKey]['audit'] += $qty;
         $itemData[$itemKey]['audit'] += $qty;
     }
 }
 
-/*
-|--------------------------------------------------------------------------
-| KELOMPOK ADIS
-|--------------------------------------------------------------------------
-*/
-
-$groups = [
-
-    'adis1' => [
-        'name' => 'ADIS 1',
-        'ncvs' => [],
-        'stock' => [],
-        'audit' => [],
-        'total_stock' => 0,
-        'total_audit' => 0,
-        'match_qty' => 0,
-        'match_rate' => 0
-    ],
-
-    'adis2' => [
-        'name' => 'ADIS 2',
-        'ncvs' => [],
-        'stock' => [],
-        'audit' => [],
-        'total_stock' => 0,
-        'total_audit' => 0,
-        'match_qty' => 0,
-        'match_rate' => 0
-    ]
-
-];
-
-/*
-|--------------------------------------------------------------------------
-| GABUNGKAN NCVS
-|--------------------------------------------------------------------------
-*/
-
-$allNcvs = array_unique(array_merge(
-    array_keys($stockData['For_validation']),
-    array_keys($stockData['Final_SO'])
-));
-
-usort($allNcvs, function ($a, $b) {
-    return (int)$a <=> (int)$b;
-});
-
-/*
-|--------------------------------------------------------------------------
-| MASUKKAN DATA KE ADIS
-|--------------------------------------------------------------------------
-*/
-
-foreach ($allNcvs as $ncvs) {
-
-    $prefix = substr($ncvs, 0, 1);
-
-    if ($prefix === '1') {
-        $groupKey = 'adis1';
-    } elseif ($prefix === '2') {
-        $groupKey = 'adis2';
-    } else {
-        continue;
-    }
-
-    $stock = $stockData['For_validation'][$ncvs] ?? 0;
-    $audit = $stockData['Final_SO'][$ncvs] ?? 0;
-
-    $groups[$groupKey]['ncvs'][] = $ncvs;
-    $groups[$groupKey]['stock'][] = $stock;
-    $groups[$groupKey]['audit'][] = $audit;
-
-    $groups[$groupKey]['total_stock'] += $stock;
-    $groups[$groupKey]['total_audit'] += $audit;
-}
-
-/*
-|--------------------------------------------------------------------------
-| HITUNG QUANTITY YANG COCOK PER ITEM
-|--------------------------------------------------------------------------
-*/
-
+// Qty Match = nilai terkecil Stock Awal dan Final Audit untuk identitas item yang sama setelah normalisasi teks.
 foreach ($itemData as $item) {
+    $matchedQty = min($item['stock'], $item['audit']);
+    $dashboard[$item['upper']]['departments'][$item['department']]['match'] += $matchedQty;
+}
 
-    $ncvs = $item['ncvs'];
-    $prefix = substr($ncvs, 0, 1);
+// Hitung Match Rate setiap departemen dan total setiap Upper.
+foreach ($dashboard as $upperKey => $upper) {
+    foreach ($upper['departments'] as $deptKey => $dept) {
+        $stock = $dept['stock'];
+        $match = $dept['match'];
+        $dashboard[$upperKey]['departments'][$deptKey]['rate'] = $stock > 0
+            ? ($match / $stock) * 100
+            : 0;
 
-    if ($prefix === '1') {
-        $groupKey = 'adis1';
-    } elseif ($prefix === '2') {
-        $groupKey = 'adis2';
-    } else {
-        continue;
+        $dashboard[$upperKey]['total_stock'] += $stock;
+        $dashboard[$upperKey]['total_audit'] += $dept['audit'];
+        $dashboard[$upperKey]['total_match'] += $match;
     }
 
-    $stock = $item['stock'];
-    $audit = $item['audit'];
-
-    // Quantity cocok hanya jika identitas item sama
-    $matched = min($stock, $audit);
-
-    $groups[$groupKey]['match_qty'] += $matched;
+    $dashboard[$upperKey]['rate'] = $dashboard[$upperKey]['total_stock'] > 0
+        ? ($dashboard[$upperKey]['total_match'] / $dashboard[$upperKey]['total_stock']) * 100
+        : 0;
 }
 
-/*
-|--------------------------------------------------------------------------
-| HITUNG MATCH RATE PER ADIS
-|--------------------------------------------------------------------------
-*/
+// Overall Upper-1 + Upper-2.
+$overallStock = $dashboard['upper1']['total_stock'] + $dashboard['upper2']['total_stock'];
+$overallAudit = $dashboard['upper1']['total_audit'] + $dashboard['upper2']['total_audit'];
+$overallMatch = $dashboard['upper1']['total_match'] + $dashboard['upper2']['total_match'];
+$overallRate = $overallStock > 0 ? ($overallMatch / $overallStock) * 100 : 0;
 
-foreach ($groups as $key => $group) {
-
-    if ($group['total_stock'] > 0) {
-        $groups[$key]['match_rate'] =
-            ($group['match_qty'] / $group['total_stock']) * 100;
-    } else {
-        $groups[$key]['match_rate'] = 0;
-    }
+function dashboardQty($value) {
+    return number_format((float)$value, 0, ',', '.');
+}
+function dashboardRate($value) {
+    return number_format((float)$value, 1, ',', '.') . '%';
 }
 
-/*
-|--------------------------------------------------------------------------
-| HITUNG TOTAL KESELURUHAN ADIS 1 + ADIS 2
-|--------------------------------------------------------------------------
-*/
-
-$overallStock = 0;
-$overallAudit = 0;
-$overallMatched = 0;
-
-foreach ($groups as $group) {
-
-    $overallStock += $group['total_stock'];
-    $overallAudit += $group['total_audit'];
-    $overallMatched += $group['match_qty'];
+$chartData = [];
+foreach ($dashboard as $upperKey => $upper) {
+    $chartData[$upperKey] = [
+        'labels' => ['Assy', 'SM-1', 'SM-2'],
+        'stock' => [
+            $upper['departments']['assy']['stock'],
+            $upper['departments']['sm1']['stock'],
+            $upper['departments']['sm2']['stock']
+        ],
+        'audit' => [
+            $upper['departments']['assy']['audit'],
+            $upper['departments']['sm1']['audit'],
+            $upper['departments']['sm2']['audit']
+        ],
+        'ncvsDetail' => $ncvsDetail[$upperKey] ?? []
+    ];
 }
-
-$overallMatchRate = $overallStock > 0
-    ? ($overallMatched / $overallStock) * 100
-    : 0;
-
-/*
-|--------------------------------------------------------------------------
-| FORMAT ANGKA
-|--------------------------------------------------------------------------
-*/
-
-function formatQty($number) {
-    return number_format($number, 0, ',', '.');
-}
-
-function formatRate($number) {
-    return number_format($number, 2, ',', '.') . '%';
-}
-
 ?>
-
-
-
 <!DOCTYPE html>
-<html lang="en">
-
+<html lang="id">
 <head>
-
     <meta charset="utf-8">
-
     <meta name="viewport" content="width=device-width, initial-scale=1">
-
-    <title>Stock Opname | Dashboard</title>
-
+    <title>Dashboard Stock Opname MFG Upper 2026</title>
     <link rel="icon" type="image/png" href="dist/img/logo-stock.png">
-
-    <!-- FONT -->
-    <link rel="stylesheet"
-          href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,600,700">
-
-    <!-- FONT AWESOME -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,400i,700&display=fallback">
     <link rel="stylesheet" href="plugins/fontawesome-free/css/all.min.css">
-
-    <!-- ADMINLTE -->
     <link rel="stylesheet" href="dist/css/adminlte.min.css">
-
     <style>
-
-        body {
-            font-family: 'Source Sans Pro', sans-serif;
-            background: #f3f6fb;
+        .content-wrapper { background: linear-gradient(135deg, #f4f7fb 0%, #eef3f9 100%); }
+        .dashboard-title { font-size: 30px; font-weight: 800; letter-spacing: -.5px; margin: 4px 0 18px; color: #172b4d; }
+        .upper-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+        .upper-panel { background: #fff; border: 1px solid #dce6f2; border-radius: 22px; padding: 17px 19px 15px; min-width: 0; box-shadow: 0 8px 24px rgba(31, 55, 90, .07); transition: transform .2s ease, box-shadow .2s ease; }
+        .upper-panel:hover, .department-panel:hover, .overall-card:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(31, 55, 90, .10); }
+        .upper-title { font-size: 21px; font-weight: 700; margin: 0 0 8px 20px; color: #111; }
+        .chart-box { height: 355px; border: 1px solid #dce6f2; border-radius: 18px; padding: 16px 16px 9px; background: linear-gradient(180deg, #fff 0%, #fbfdff 100%); overflow: hidden; }
+        .chart-box canvas { width: 100% !important; height: 100% !important; cursor: pointer; }
+        .upper-panel { overflow: hidden; }
+        .chart-hint { color: #8492a6; font-size: 12px; margin: 7px 3px 0; }
+        .chart-box:hover { border-color: #c8d7ea; box-shadow: inset 0 1px 10px rgba(41, 76, 126, .035); }
+        .chart-hint { color: #7b8ba3; font-size: 12px; margin: 5px 3px 0; }
+        .summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 9px; }
+        .summary-card { border-radius: 16px; padding: 12px 7px 13px; text-align: center; min-width: 0; box-shadow: inset 0 1px 0 rgba(255,255,255,.7), 0 4px 12px rgba(31,55,90,.04); }
+        .summary-card.stock { background: #e0ecfa; border: 2px solid #8db1eb; color: #315b9b; }
+        .summary-card.audit { background: #e5f2dc; border: 2px solid #a6d48b; color: #548238; }
+        .summary-card.match { background: #fff3d2; border: 2px solid #ffc83d; color: #c18b00; }
+        .summary-label { display: block; font-size: 15px; font-weight: 700; white-space: nowrap; }
+        .summary-value { display: block; font-size: clamp(20px, 2.2vw, 36px); line-height: 1.2; font-weight: 700; white-space: nowrap; }
+        .summary-unit { font-size: 15px; }
+        .bottom-grid { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 16px; margin-top: 18px; align-items: stretch; }
+        .overall-card, .department-panel { border: 1px solid #dce6f2; border-radius: 22px; background: #fff; padding: 15px; min-width: 0; box-shadow: 0 8px 24px rgba(31, 55, 90, .06); transition: transform .2s ease, box-shadow .2s ease; }
+        .overall-card { background: linear-gradient(145deg, #e8f4e2 0%, #dcefd2 100%); border-color: #b9dca8; color: #355b25; text-align: center; display: flex; flex-direction: column; justify-content: space-between; }
+        .overall-title { text-align: left; font-size: 22px; font-weight: 700; margin: 0 0 8px 8px; }
+        .overall-rate { font-size: clamp(48px, 5vw, 82px); line-height: 1.12; font-weight: 700; }
+        .rate-pill { background: #cce4bd; border: 2px solid #75b94d; border-radius: 30px; padding: 5px 10px; font-size: 18px; font-weight: 700; margin: 3px 6px 12px; }
+        .overall-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+        .overall-stats span { display: block; font-size: 12px; white-space: nowrap; }
+        .overall-stats strong { display: block; font-size: clamp(17px, 1.6vw, 25px); white-space: nowrap; }
+        .department-panel { display: flex; flex-direction: column; }
+        .department-title { font-size: 22px; font-weight: 700; margin: 0 0 12px 8px; color: #111; }
+        .department-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; flex: 1; }
+        .department-rate-card { background: linear-gradient(145deg, #edf7e8 0%, #e1f0d9 100%); border: 1px solid #c5dfb8; border-radius: 18px; padding: 13px 7px; text-align: center; color: #355b25; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+        .department-rate-card { cursor: pointer; transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+        .department-rate-card:hover, .department-rate-card:focus { transform: translateY(-3px); box-shadow: 0 8px 20px rgba(53,91,37,.14); border-color: #86bd68; outline: none; }
+        .department-rate-card:focus-visible { box-shadow: 0 0 0 3px rgba(117,185,77,.25); }
+        .rate-card-hint { font-size: 10px; color: #648052; margin-top: 7px; }
+        .match-detail-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+        .match-detail-metric { border-radius: 14px; padding: 16px 10px; text-align: center; border: 1px solid #dce6f2; background: #f8fafc; }
+        .match-detail-metric.stock { background: #eaf2fc; border-color: #c4d8f4; color: #315b9b; }
+        .match-detail-metric.audit { background: #edf6e8; border-color: #cce2bd; color: #548238; }
+        .match-detail-metric.match { background: #fff5dc; border-color: #f5dda0; color: #a87900; }
+        .match-detail-label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 5px; }
+        .match-detail-value { display: block; font-size: clamp(22px, 3vw, 32px); line-height: 1.2; font-weight: 800; white-space: nowrap; }
+        .match-detail-unit { font-size: 12px; font-weight: 600; }
+        .match-detail-footer { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: #f5f8fc; color: #52627a; }
+        @media (max-width: 575px) { .match-detail-grid { grid-template-columns: 1fr; } }
+        .department-upper { font-size: 16px; font-weight: 700; }
+        .department-rate { font-size: clamp(27px, 3vw, 49px); font-weight: 700; line-height: 1.2; white-space: nowrap; }
+        .department-pill { background: #cce4bd; border: 2px solid #75b94d; border-radius: 25px; padding: 6px 2px; font-size: 12px; font-weight: 700; }
+        @media (max-width: 1200px) {
+            .bottom-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
-
-        .content-wrapper {
-            background: #f3f6fb;
+        @media (max-width: 850px) {
+            .upper-grid { grid-template-columns: 1fr; }
+            .chart-box { height: 320px; }
         }
-
-        .dashboard-title {
-            font-size: 28px;
-            font-weight: 700;
-            color: #172b4d;
-            margin-bottom: 20px;
+        @media (max-width: 575px) {
+            .dashboard-title { font-size: 23px; }
+            .bottom-grid { grid-template-columns: 1fr; }
+            .summary-grid { gap: 6px; }
+            .summary-label { font-size: 12px; }
+            .summary-value { font-size: 20px; }
+            .summary-unit { font-size: 11px; }
+            .overall-rate { font-size: 58px; }
         }
-
-        /* MAIN LAYOUT */
-
-        .dashboard-layout {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) 300px;
-            gap: 18px;
-            align-items: stretch;
-        }
-
-        .dashboard-main {
-            display: flex;
-            flex-direction: column;
-            gap: 18px;
-            min-width: 0;
-        }
-
-        /* ADIS PANEL */
-
-        .adis-panel {
-            background: #fff;
-            border: 1px solid #e4eaf2;
-            border-radius: 18px;
-            padding: 20px;
-            box-shadow: 0 4px 18px rgba(30, 55, 90, .055);
-            position: relative;
-            overflow: hidden;
-        }
-
-        .adis-panel::before {
-            content: "";
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 4px;
-            background: linear-gradient(90deg, #2563eb, #38bdf8);
-        }
-
-        .adis-panel.adis-two::before {
-            background: linear-gradient(90deg, #059669, #34d399);
-        }
-
-        .adis-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 20px;
-            gap: 10px;
-        }
-
-        .adis-heading {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .adis-icon {
-            width: 45px;
-            height: 45px;
-            border-radius: 13px;
-            background: #eaf1ff;
-            color: #2563eb;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 20px;
-        }
-
-        .adis-two .adis-icon {
-            background: #e5f8f0;
-            color: #059669;
-        }
-
-        .adis-heading h3 {
-            font-size: 21px;
-            font-weight: 700;
-            color: #172b4d;
-            margin: 0;
-        }
-
-        .adis-heading small {
-            color: #8a99ad;
-            font-size: 13px;
-        }
-
-        .adis-tag {
-            background: #edf3ff;
-            color: #2563eb;
-            border-radius: 20px;
-            padding: 6px 13px;
-            font-size: 12px;
-            font-weight: 700;
-            white-space: nowrap;
-        }
-
-        .adis-two .adis-tag {
-            background: #e6f8ef;
-            color: #059669;
-        }
-
-        /* CHART */
-
-        .chart-grid {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 16px;
-        }
-
-        .chart-card {
-            background: #f9fbfe;
-            border: 1px solid #edf1f6;
-            border-radius: 14px;
-            padding: 15px;
-            min-width: 0;
-            transition: all .25s ease;
-        }
-
-        .chart-card:hover {
-            box-shadow: 0 5px 16px rgba(30, 55, 90, .08);
-            transform: translateY(-2px);
-        }
-
-        .chart-card-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 12px;
-            gap: 5px;
-        }
-
-        .chart-card-header h5 {
-            font-size: 15px;
-            font-weight: 700;
-            color: #34445c;
-            margin: 0;
-        }
-
-        .chart-indicator {
-            width: 9px;
-            height: 9px;
-            border-radius: 50%;
-            display: inline-block;
-            margin-right: 5px;
-        }
-
-        .indicator-stock {
-            background: #3b82f6;
-        }
-
-        .indicator-audit {
-            background: #10b981;
-        }
-
-        .chart-container {
-            position: relative;
-            width: 100%;
-            height: 230px;
-        }
-
-        /* TOTAL SUMMARY */
-
-        .total-summary {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 12px;
-            margin-top: 15px;
-        }
-
-        .total-box {
-            border-radius: 13px;
-            padding: 13px 15px;
-            background: linear-gradient(135deg, #edf4ff, #e4edff);
-            border: 1px solid #dce8fc;
-        }
-
-        .total-box.audit-total {
-            background: linear-gradient(135deg, #e9f8f2, #dff5eb);
-            border-color: #d4f0e3;
-        }
-
-        .total-label {
-            font-size: 12px;
-            color: #718096;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: .4px;
-        }
-
-        .total-number {
-            font-size: 27px;
-            color: #244a83;
-            font-weight: 700;
-            margin-top: 4px;
-        }
-
-        .total-number small {
-            font-size: 13px;
-            font-weight: 600;
-        }
-
-        .audit-total .total-number {
-            color: #07865d;
-        }
-
-        /* RESULT PANEL */
-
-        .result-panel {
-            background: #fff;
-            border: 1px solid #e4eaf2;
-            border-radius: 18px;
-            padding: 17px;
-            box-shadow: 0 4px 18px rgba(30, 55, 90, .055);
-            display: flex;
-            flex-direction: column;
-            gap: 13px;
-        }
-
-        .result-title {
-            font-size: 20px;
-            color: #172b4d;
-            font-weight: 700;
-            margin: 3px 0 8px;
-        }
-
-        .result-card {
-            background: #f8faff;
-            border: 1px solid #e3ebf8;
-            border-radius: 15px;
-            padding: 15px;
-            flex: 1;
-        }
-
-        .result-card h4 {
-            font-size: 18px;
-            font-weight: 700;
-            color: #243b5e;
-            margin-bottom: 15px;
-        }
-
-        .result-rate {
-            text-align: center;
-            font-size: 53px;
-            line-height: 1.15;
-            font-weight: 700;
-            color: #079669;
-        }
-
-        .result-rate.warning {
-          color: #e09b25;
-        }
-
-        /* Warna Hijau */
-        .result-rate.success {
-            color: #28a745;
-        }
-
-        /* Warna Biru (Primary) */
-        .result-rate.primary {
-            color: #007bff;
-        }
-
-        /* Warna Biru Muda / Cyan (Info) */
-        .result-rate.info {
-            color: #17a2b8;
-        }
-
-        .match-label {
-            width: 85%;
-            margin: 7px auto 18px;
-            padding: 5px;
-            text-align: center;
-            border-radius: 20px;
-            background: #e3f7ed;
-            color: #07865d;
-            font-size: 13px;
-            font-weight: 700;
-        }
-
-        .match-label.warning {
-            background: #fff3dc;
-            color: #bd8018;
-        }
-
-        .result-detail {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 5px;
-            text-align: center;
-            border-top: 1px solid #e7edf5;
-            padding-top: 13px;
-        }
-
-        .result-detail span {
-            display: block;
-            font-size: 12px;
-            color: #8391a5;
-        }
-
-        .result-detail strong {
-            display: block;
-            font-size: 20px;
-            color: #253d5e;
-            margin-top: 5px;
-        }
-
-        .note-box {
-            background: #fff8e7;
-            border: 1px solid #f4df9e;
-            color: #a77a16;
-            border-radius: 12px;
-            padding: 12px;
-            font-size: 13px;
-        }
-
-        .overall-result {
-          border: 2px solid #c9dafa;
-          background: linear-gradient(135deg, #f0f6ff, #e5efff);
-        }
-
-        .overall-result h4 {
-            color: #244a83;
-            font-weight: 700;
-        }
-
-        .overall-result .result-rate {
-            color: #244a83;
-        }
-
-        /* RESPONSIVE */
-
-        @media (max-width: 1100px) {
-
-            .dashboard-layout {
-                grid-template-columns: 1fr;
-            }
-
-            .result-panel {
-                display: grid;
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-            }
-
-            .result-title,
-            .note-box {
-                grid-column: 1 / -1;
-            }
-
-        }
-
-        @media (max-width: 650px) {
-
-            .chart-grid {
-                grid-template-columns: 1fr;
-            }
-
-            .total-summary {
-                grid-template-columns: 1fr;
-            }
-
-            .result-panel {
-                display: flex;
-            }
-
-            .dashboard-title {
-                font-size: 22px;
-            }
-
-            .adis-panel {
-                padding: 14px;
-            }
-
-            .chart-container {
-                height: 220px;
-            }
-
-            .total-number {
-                font-size: 23px;
-            }
-
-            .adis-tag {
-                font-size: 10px;
-                padding: 5px 8px;
-            }
-
-        }
-
     </style>
-
 </head>
-
 <body class="hold-transition sidebar-mini layout-fixed">
-
 <div class="wrapper">
-
-    <!-- NAVBAR -->
-
     <nav class="main-header navbar navbar-expand navbar-white navbar-light">
-
         <ul class="navbar-nav">
-
-            <li class="nav-item">
-                <a class="nav-link" data-widget="pushmenu" href="#">
-                    <i class="fas fa-bars"></i>
-                </a>
-            </li>
-
-            <li class="nav-item d-none d-sm-inline-block">
-                <a href="index.php" class="nav-link">Home</a>
-            </li>
-
+            <li class="nav-item"><a class="nav-link" data-widget="pushmenu" href="#" role="button"><i class="fas fa-bars"></i></a></li>
+            <li class="nav-item d-none d-sm-inline-block"><a href="index.php" class="nav-link">Home</a></li>
         </ul>
-
     </nav>
 
-
-    <!-- SIDEBAR -->
-
     <aside class="main-sidebar sidebar-dark-primary elevation-4">
-
         <?php include 'sidebar.php'; ?>
-
     </aside>
 
-
-    <!-- CONTENT -->
-
     <div class="content-wrapper">
-
         <?php include_once __DIR__ . '/notification.php'; ?>
-
-        <section class="content pt-3">
-
+        <section class="content pt-3 pb-4">
             <div class="container-fluid">
+                <h1 class="dashboard-title">Dashboard Stock Opname MFG UPPER 2026</h1>
 
-                <h1 class="dashboard-title">
-                    <i class="fas fa-chart-line mr-2 text-primary"></i>
-                    Dashboard Stock Opname MFG-Upper 2026
-                </h1>
-
-                <div class="dashboard-layout">
-
-                    <!-- AREA GRAFIK -->
-
-                    <div class="dashboard-main">
-
-                        <?php foreach ($groups as $key => $group): ?>
-
-                        <div class="adis-panel <?= $key === 'adis2' ? 'adis-two' : '' ?>">
-
-                            <!-- HEADER ADIS -->
-
-                            <div class="adis-header">
-
-                                <div class="adis-heading">
-
-                                    <div class="adis-icon">
-                                        <i class="fas fa-industry"></i>
-                                    </div>
-
-                                    <div>
-
-                                        <h3>
-                                            <?= htmlspecialchars($group['name']) ?>
-                                        </h3>
-
-                                        <small>
-                                            Stock Opname Performance · 2026
-                                        </small>
-
-                                    </div>
-
-                                </div>
-
-                                <span class="adis-tag">
-
-                                    <?= $key === 'adis1'
-                                        ? 'NCVS 101 - 114'
-                                        : 'NCVS 201 - 209' ?>
-
-                                </span>
-
+                <div class="upper-grid">
+                    <?php foreach ($dashboard as $upperKey => $upper): ?>
+                        <div class="upper-panel">
+                            <h3 class="upper-title"><?= htmlspecialchars($upper['name']) ?></h3>
+                            <div class="chart-box">
+                                <canvas id="chart-<?= htmlspecialchars($upperKey) ?>" aria-label="Grafik <?= htmlspecialchars($upper['name']) ?>. Klik batang grafik untuk melihat detail data."></canvas>
                             </div>
-
-
-                            <!-- CHART GRID -->
-
-                            <div class="chart-grid">
-
-                                <!-- STOCK AWAL -->
-
-                                <div class="chart-card">
-
-                                    <div class="chart-card-header">
-
-                                        <h5>
-                                            <span class="chart-indicator indicator-stock"></span>
-                                            Stock Awal
-                                        </h5>
-
-                                        <i class="fas fa-chart-bar text-primary"></i>
-
-                                    </div>
-
-                                    <div class="chart-container">
-
-                                        <canvas id="stockChart_<?= $key ?>"></canvas>
-
-                                    </div>
-
+                            <div class="chart-hint"><i class="fas fa-mouse-pointer mr-1"></i>Klik batang Stock Awal atau Final Audit untuk membuka detail.</div>
+                            <div class="summary-grid">
+                                <div class="summary-card stock">
+                                    <span class="summary-label">Total Stock Awal</span>
+                                    <span class="summary-value"><?= dashboardQty($upper['total_stock']) ?> <small class="summary-unit">Prs</small></span>
                                 </div>
-
-
-                                <!-- FINAL AUDIT -->
-
-                                <div class="chart-card">
-
-                                    <div class="chart-card-header">
-
-                                        <h5>
-                                            <span class="chart-indicator indicator-audit"></span>
-                                            Final Audit
-                                        </h5>
-
-                                        <i class="fas fa-chart-bar text-success"></i>
-
-                                    </div>
-
-                                    <div class="chart-container">
-
-                                        <canvas id="auditChart_<?= $key ?>"></canvas>
-
-                                    </div>
-
+                                <div class="summary-card audit">
+                                    <span class="summary-label">Total Final Audit</span>
+                                    <span class="summary-value"><?= dashboardQty($upper['total_audit']) ?> <small class="summary-unit">Prs</small></span>
                                 </div>
-
+                                <div class="summary-card match">
+                                    <span class="summary-label">Total Data Match</span>
+                                    <span class="summary-value"><?= dashboardQty($upper['total_match']) ?> <small class="summary-unit">Prs</small></span>
+                                </div>
                             </div>
-
-
-                            <!-- TOTAL SUMMARY -->
-
-                            <div class="total-summary">
-
-                                <div class="total-box">
-
-                                    <div class="total-label">
-                                        <i class="fas fa-boxes mr-1"></i>
-                                        Total Stock Awal
-                                    </div>
-
-                                    <div class="total-number">
-
-                                        <?= formatQty($group['total_stock']) ?>
-
-                                        <small>Prs</small>
-
-                                    </div>
-
-                                </div>
-
-
-                                <div class="total-box audit-total">
-
-                                    <div class="total-label">
-                                        <i class="fas fa-clipboard-check mr-1"></i>
-                                        Total Final Audit
-                                    </div>
-
-                                    <div class="total-number">
-
-                                        <?= formatQty($group['total_audit']) ?>
-
-                                        <small>Prs</small>
-
-                                    </div>
-
-                                </div>
-
-                            </div>
-
                         </div>
-
-                        <?php endforeach; ?>
-
-                    </div>
-
-
-                    <!-- RESULT STOCK OPNAME -->
-
-                    <div class="result-panel">
-
-                      <h3 class="result-title">
-                          <i class="fas fa-chart-pie mr-2 text-primary"></i>
-                          Result Stock Opname
-                      </h3>
-
-                      <!-- OVERALL RESULT -->
-                      <div class="result-card overall-result">
-
-                          <h4>
-                              <i class="fas fa-globe mr-1"></i>
-                              Overall Result (ADIS 1 + ADIS 2)
-                          </h4>
-
-                          <div class="result-rate <?= $overallMatchRate < 100 ? 'warning' : '' ?>">
-                              <?= formatRate($overallMatchRate) ?>
-                          </div>
-
-                          <div class="match-label <?= $overallMatchRate < 100 ? 'info' : '' ?>">
-                              <i class="fas fa-check-circle mr-1"></i>
-                              Overall Match Rate
-                          </div>
-
-                          <div class="result-detail">
-                              <div>
-                                  <span>T.Stock Awal</span>
-                                  <strong><?= formatQty($overallStock) ?></strong>
-                              </div>
-
-                              <div>
-                                  <span>T.Final Audit</span>
-                                  <strong><?= formatQty($overallAudit) ?></strong>
-                              </div>
-
-                              <div>
-                                <span>Qty Match</span>
-                                <strong><?= formatQty($overallMatched) ?></strong>
-                              </div>
-                          </div>
-
-                      </div>
-
-
-                      <!-- RESULT PER ADIS -->
-                      <?php foreach ($groups as $key => $group): ?>
-
-                      <div class="result-card">
-
-                          <h4>
-                              <?= htmlspecialchars($group['name']) ?>
-                          </h4>
-
-                          <div class="result-rate <?= $group['match_rate'] < 100 ? 'warning' : '' ?>">
-                              <?= formatRate($group['match_rate']) ?>
-                          </div>
-
-                          <div class="match-label <?= $group['match_rate'] < 100 ? 'warning' : '' ?>">
-                              <i class="fas fa-check-circle mr-1"></i>
-                              Match Rate
-                          </div>
-
-                          <div class="result-detail">
-                              <div>
-                                  <span>Stock Awal</span>
-                                  <strong><?= formatQty($group['total_stock']) ?></strong>
-                              </div>
-
-                              <div>
-                                  <span>Final Audit</span>
-                                  <strong><?= formatQty($group['total_audit']) ?></strong>
-                              </div>
-
-                              <div>
-                                  <span>Qty Match</span>
-                                  <strong><?= formatQty($group['match_qty']) ?></strong>
-                              </div>
-                          </div>
-
-                      </div>
-
-                      <?php endforeach; ?>
-
-
-                      <!-- NOTE -->
-                      <div class="note-box">
-                          <strong>
-                              <i class="fas fa-info-circle mr-1"></i>
-                              Note:
-                          </strong>
-                          <br>
-                          Data diambil dari internal MFG berdasarkan
-                          Stock Awal dan hasil Final Audit.
-                      </div>
-
-                  </div>
-
+                    <?php endforeach; ?>
                 </div>
 
+                <div class="bottom-grid">
+                    <div class="overall-card">
+                        <h3 class="overall-title">Over All (Upper-1 &amp; Upper-2)</h3>
+                        <div class="overall-rate"><?= dashboardRate($overallRate) ?></div>
+                        <div class="rate-pill">Matching Rate</div>
+                        <div class="overall-stats">
+                            <div><span>Total Stock Awal</span><strong><?= dashboardQty($overallStock) ?></strong></div>
+                            <div><span>Total Final Audit</span><strong><?= dashboardQty($overallAudit) ?></strong></div>
+                            <div><span>Total Data Match</span><strong><?= dashboardQty($overallMatch) ?></strong></div>
+                        </div>
+                    </div>
+
+                    <?php
+                    $departmentCards = [
+                        'sm1' => 'Supermarket - 1',
+                        'sm2' => 'Supermarket - 2',
+                        'assy' => 'Assembling'
+                    ];
+                    foreach ($departmentCards as $deptKey => $deptTitle):
+                    ?>
+                        <div class="department-panel">
+                            <h3 class="department-title"><?= htmlspecialchars($deptTitle) ?></h3>
+                            <div class="department-pair">
+                                <?php foreach (['upper1' => 'Upper-1', 'upper2' => 'Upper-2'] as $upperKey => $upperTitle): ?>
+                                    <div class="department-rate-card" role="button" tabindex="0"
+                                         data-upper="<?= htmlspecialchars($upperKey, ENT_QUOTES, 'UTF-8') ?>"
+                                         data-department="<?= htmlspecialchars($deptKey, ENT_QUOTES, 'UTF-8') ?>"
+                                         aria-label="Lihat rincian Matching Rate <?= htmlspecialchars($deptTitle . ' ' . $upperTitle, ENT_QUOTES, 'UTF-8') ?>">
+                                        <div class="department-upper"><?= $upperTitle ?></div>
+                                        <div class="department-rate"><?= dashboardRate($dashboard[$upperKey]['departments'][$deptKey]['rate']) ?></div>
+                                        <div class="department-pill">Matching Rate</div>
+                                        <div class="rate-card-hint"><i class="fas fa-mouse-pointer mr-1"></i>Klik untuk rincian Qty</div>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
             </div>
-
         </section>
-
     </div>
 
+    <!-- Modal Rincian Matching Rate per Upper dan Departemen -->
+    <div class="modal fade" id="matchingRateDetailModal" tabindex="-1" role="dialog" aria-labelledby="matchingRateDetailTitle" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+            <div class="modal-content" style="border:0;border-radius:18px;overflow:hidden;">
+                <div class="modal-header">
+                    <div>
+                        <h5 class="modal-title font-weight-bold" id="matchingRateDetailTitle">Rincian Matching Rate</h5>
+                        <small class="text-muted" id="matchingRateDetailSubtitle"></small>
+                    </div>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div class="match-detail-grid">
+                        <div class="match-detail-metric stock">
+                            <span class="match-detail-label">Qty Stock Awal</span>
+                            <span class="match-detail-value" id="detailStockQty">0</span>
+                            <span class="match-detail-unit">Prs</span>
+                        </div>
+                        <div class="match-detail-metric audit">
+                            <span class="match-detail-label">Qty Final Audit</span>
+                            <span class="match-detail-value" id="detailAuditQty">0</span>
+                            <span class="match-detail-unit">Prs</span>
+                        </div>
+                        <div class="match-detail-metric match">
+                            <span class="match-detail-label">Qty Match</span>
+                            <span class="match-detail-value" id="detailMatchQty">0</span>
+                            <span class="match-detail-unit">Prs</span>
+                        </div>
+                    </div>
+                    <div class="match-detail-footer">
+                        <span>Matching Rate: <strong id="detailMatchRate">0%</strong></span>
+                        <span>Belum Match dari Stock Awal: <strong id="detailUnmatchedStock">0</strong> Prs</span>
+                        <span>Selisih Final Audit: <strong id="detailUnmatchedAudit">0</strong> Prs</span>
+                    </div>
+                    <p class="text-muted small mt-3 mb-0">Qty Match dihitung dari jumlah terkecil Stock Awal dan Final Audit untuk setiap identitas item yang cocok.</p>
+                </div>
+            </div>
+        </div>
+    </div>
 
-    <!-- FOOTER -->
+    <!-- Modal Grafik Detail NCVS -->
+    <div class="modal fade" id="ncvsDetailModal" tabindex="-1" role="dialog" aria-labelledby="ncvsDetailModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered" role="document">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div>
+                        <h5 class="modal-title font-weight-bold" id="ncvsDetailModalLabel">Perbandingan Qty per NCVS</h5>
+                        <small class="text-muted" id="ncvsDetailSubtitle"></small>
+                    </div>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div style="height:420px; position:relative;">
+                        <canvas id="chart-ncvs-detail"></canvas>
+                    </div>
+                    <div class="text-muted small mt-2"><i class="fas fa-mouse-pointer mr-1"></i>Klik batang NCVS untuk membuka detail transaksi.</div>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <footer class="main-footer">
-
         <?php include 'footer.php'; ?>
-
     </footer>
-
-
-    <!-- CONTROL SIDEBAR -->
-
     <aside class="control-sidebar control-sidebar-dark"></aside>
-
 </div>
 
-
-<!-- JAVASCRIPT -->
-
 <script src="plugins/jquery/jquery.min.js"></script>
-
 <script src="plugins/bootstrap/js/bootstrap.bundle.min.js"></script>
-
 <script src="plugins/chart.js/Chart.min.js"></script>
-
 <script src="dist/js/adminlte.js"></script>
-
-
 <script>
+const dashboardChartData = <?= json_encode($chartData, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+const departmentMeta = {
+    assy: { label: 'Assy', areas: ['Area-Lasting', 'Area-Cementing', 'Area-Finishing', 'Area-CTPAT'] },
+    sm1:  { label: 'SM-1', areas: ['Area-SM1'] },
+    sm2:  { label: 'SM-2', areas: ['Area-SM2'] }
+};
+let ncvsDetailChart = null;
 
-// DATA PHP KE JAVASCRIPT
-
-const dashboardData = <?= json_encode(
-    $groups,
-    JSON_HEX_TAG |
-    JSON_HEX_APOS |
-    JSON_HEX_QUOT |
-    JSON_HEX_AMP
-) ?>;
-
-
-// PLUGIN LABEL ANGKA
-
-Chart.plugins.register({
-
-    afterDatasetsDraw: function(chart) {
-
-        const ctx = chart.ctx;
-
-        chart.data.datasets.forEach(function(dataset, i) {
-
-            const meta = chart.getDatasetMeta(i);
-
-            meta.data.forEach(function(bar, index) {
-
-                const value = dataset.data[index];
-
-                if (value === 0) return;
-
-                ctx.save();
-
-                ctx.fillStyle = '#34445c';
-
-                ctx.font = 'bold 12px Arial';
-
-                ctx.textAlign = 'center';
-
-                ctx.textBaseline = 'bottom';
-
-                ctx.fillText(
-                    Number(value).toLocaleString('id-ID'),
-                    bar._model.x,
-                    bar._model.y - 7
-                );
-
-                ctx.restore();
-
-            });
-
-        });
-
-    }
-
-});
-
-
-// MEMBUAT GRADASI WARNA
-
-function createGradient(ctx, color1, color2) {
-
-    const gradient = ctx.createLinearGradient(
-        0, 0, 0, ctx.canvas.height
-    );
-
-    gradient.addColorStop(0, color1);
-
-    gradient.addColorStop(1, color2);
-
-    return gradient;
-
+// Batas sumbu Y dibuat sedikit lebih tinggi dari batang tertinggi agar label tidak terpotong.
+function getChartAxisMax(values) {
+    const maxValue = Math.max(0, ...values.map(function(value) { return Number(value) || 0; }));
+    if (maxValue === 0) return 5;
+    const target = maxValue * 1.22;
+    const magnitude = Math.pow(10, Math.floor(Math.log10(target)));
+    const normalized = target / magnitude;
+    const niceStep = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
+    return niceStep * magnitude;
 }
 
+// Ruang maksimum sumbu Y dibuat otomatis agar label angka tidak terpotong di atas grafik.
+function getChartYAxisMax(datasets) {
+    let maxValue = 0;
+    datasets.forEach(function(dataset) {
+        (dataset.data || []).forEach(function(value) {
+            maxValue = Math.max(maxValue, Number(value) || 0);
+        });
+    });
+    if (maxValue <= 0) return 10;
+    const target = maxValue * 1.24;
+    const roughStep = target / 5;
+    const magnitude = Math.pow(10, Math.floor(Math.log10(roughStep)));
+    const normalized = roughStep / magnitude;
+    const niceStep = (normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10) * magnitude;
+    return Math.ceil(target / niceStep) * niceStep;
+}
 
-// FUNGSI MEMBUAT CHART
+// Label Qty berbentuk kapsul putih agar terbaca dan tidak menempel pada batas grafik.
+const qtyValueLabels = {
+    afterDatasetsDraw: function(chart) {
+        const ctx = chart.chart.ctx;
+        const chartArea = chart.chartArea;
+        if (!chartArea) return;
+        ctx.save();
+        ctx.font = '700 11px Source Sans Pro, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        chart.data.datasets.forEach(function(dataset, datasetIndex) {
+            const meta = chart.getDatasetMeta(datasetIndex);
+            if (meta.hidden) return;
+            meta.data.forEach(function(bar, index) {
+                const value = Number(dataset.data[index] || 0);
+                if (value <= 0) return;
+                const pos = bar.tooltipPosition();
+                const label = value.toLocaleString('id-ID');
+                const textWidth = ctx.measureText(label).width;
+                const boxWidth = textWidth + 12;
+                const boxHeight = 19;
+                const x = Math.max(chartArea.left + boxWidth / 2, Math.min(chartArea.right - boxWidth / 2, pos.x));
+                const y = Math.max(chartArea.top + boxHeight / 2 + 2, pos.y - 13);
+                const left = x - boxWidth / 2;
+                const top = y - boxHeight / 2;
+                ctx.beginPath();
+                ctx.moveTo(left + 6, top);
+                ctx.lineTo(left + boxWidth - 6, top);
+                ctx.quadraticCurveTo(left + boxWidth, top, left + boxWidth, top + 6);
+                ctx.lineTo(left + boxWidth, top + boxHeight - 6);
+                ctx.quadraticCurveTo(left + boxWidth, top + boxHeight, left + boxWidth - 6, top + boxHeight);
+                ctx.lineTo(left + 6, top + boxHeight);
+                ctx.quadraticCurveTo(left, top + boxHeight, left, top + boxHeight - 6);
+                ctx.lineTo(left, top + 6);
+                ctx.quadraticCurveTo(left, top, left + 6, top);
+                ctx.closePath();
+                ctx.fillStyle = 'rgba(255,255,255,.96)';
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(148,163,184,.35)';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+                ctx.fillStyle = '#344054';
+                ctx.fillText(label, x, y + .5);
+            });
+        });
+        ctx.restore();
+    }
+};
 
+function openNcvsModal(upperKey, departmentKey) {
+    const detail = dashboardChartData[upperKey].ncvsDetail[departmentKey] || {};
+    const ncvsLabels = Object.keys(detail).sort(function(a, b) { return Number(a) - Number(b); });
+    if (!ncvsLabels.length) {
+        alert('Data NCVS untuk area ini tidak ditemukan.');
+        return;
+    }
 
-function createChart(canvasId, labels, values, colorType) {
+    document.getElementById('ncvsDetailModalLabel').textContent = 'Perbandingan Qty per NCVS - ' + departmentMeta[departmentKey].label;
+    document.getElementById('ncvsDetailSubtitle').textContent = (upperKey === 'upper1' ? 'Upper-1' : 'Upper-2') + ' | Stock Awal vs Final Audit';
+    $('#ncvsDetailModal').modal('show');
 
+    const canvas = document.getElementById('chart-ncvs-detail');
+    if (ncvsDetailChart) {
+        ncvsDetailChart.destroy();
+        ncvsDetailChart = null;
+    }
+
+    const stockGradient = canvas.getContext('2d').createLinearGradient(0, 0, 0, 360);
+    stockGradient.addColorStop(0, '#668bd0'); stockGradient.addColorStop(1, '#2860b8');
+    const auditGradient = canvas.getContext('2d').createLinearGradient(0, 0, 0, 360);
+    auditGradient.addColorStop(0, '#78b64d'); auditGradient.addColorStop(1, '#5b9f36');
+    const modalValues = ncvsLabels.reduce(function(values, n) {
+        values.push(Number(detail[n].stock) || 0, Number(detail[n].audit) || 0);
+        return values;
+    }, []);
+    const modalAxisMax = getChartAxisMax(modalValues);
+
+    ncvsDetailChart = new Chart(canvas.getContext('2d'), {
+        type: 'bar',
+        data: {
+            labels: ncvsLabels,
+            datasets: [
+                { label: 'Stock Awal', data: ncvsLabels.map(n => detail[n].stock), backgroundColor: stockGradient, borderWidth: 0 },
+                { label: 'Final Audit', data: ncvsLabels.map(n => detail[n].audit), backgroundColor: auditGradient, borderWidth: 0 }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            layout: { padding: { top: 28, right: 12, left: 4, bottom: 4 } },
+            onClick: function(event, elements) {
+                if (!elements || !elements.length) return;
+                const ncvs = ncvsLabels[elements[0]._index];
+                const areaParam = departmentMeta[departmentKey].areas.join(',');
+                window.location.href = 'detail-data.php?ncvs=' + encodeURIComponent(ncvs)
+                    + '&area=' + encodeURIComponent(areaParam) + '&status=both';
+            },
+            onHover: function(event, elements) { canvas.style.cursor = elements && elements.length ? 'pointer' : 'default'; },
+            legend: { display: true, position: 'bottom', labels: { fontStyle: 'bold', fontColor: '#52627a' } },
+            tooltips: { callbacks: { label: function(item, data) {
+                return data.datasets[item.datasetIndex].label + ': ' + Number(item.yLabel).toLocaleString('id-ID') + ' Prs';
+            } } },
+            scales: {
+                xAxes: [{ gridLines: { display: false }, ticks: { fontColor: '#52627a' } }],
+                yAxes: [{ gridLines: { color: 'rgba(148,163,184,.22)', drawBorder: false, zeroLineColor: '#cbd5e1' }, ticks: { beginAtZero: true, max: modalAxisMax, fontColor: '#64748b', padding: 9, callback: function(v) { return Number(v).toLocaleString('id-ID'); } } }]
+            }
+        },
+        plugins: [qtyValueLabels]
+    });
+}
+
+function makeUpperChart(canvasId, chartData) {
     const canvas = document.getElementById(canvasId);
-
     if (!canvas) return;
 
     const ctx = canvas.getContext('2d');
+    const stockGradient = ctx.createLinearGradient(0, 0, 0, 320);
+    stockGradient.addColorStop(0, '#668bd0');
+    stockGradient.addColorStop(1, '#2860b8');
 
-    let color1, color2, hoverColor;
+    const auditGradient = ctx.createLinearGradient(0, 0, 0, 320);
+    auditGradient.addColorStop(0, '#78b64d');
+    auditGradient.addColorStop(1, '#5b9f36');
 
-    if (colorType === 'stock') {
-
-        color1 = '#60a5fa';
-        color2 = '#1d4ed8';
-        hoverColor = '#2563eb';
-
-    } else {
-
-        color1 = '#34d399';
-        color2 = '#047857';
-        hoverColor = '#059669';
-
-    }
-
-    const gradient = createGradient(ctx, color1, color2);
+    const upperKey = canvasId === 'chart-upper1' ? 'upper1' : 'upper2';
+    const departmentKeys = ['assy', 'sm1', 'sm2'];
+    const upperAxisMax = getChartAxisMax(chartData.stock.concat(chartData.audit));
 
     new Chart(ctx, {
-
         type: 'bar',
-
         data: {
-            labels: labels,
-
-            datasets: [{
-                data: values,
-                backgroundColor: gradient,
-                hoverBackgroundColor: hoverColor,
-                borderWidth: 0,
-                barPercentage: 0.72,
-                categoryPercentage: 0.85
-            }]
+            labels: chartData.labels,
+            datasets: [
+                {
+                    label: 'Stock Awal',
+                    data: chartData.stock,
+                    backgroundColor: stockGradient,
+                    borderWidth: 0
+                },
+                {
+                    label: 'Final Audit',
+                    data: chartData.audit,
+                    backgroundColor: auditGradient,
+                    borderWidth: 0
+                }
+            ]
         },
-
         options: {
-
             responsive: true,
             maintainAspectRatio: false,
-
-            animation: {
-                duration: 1200,
-                easing: 'easeOutQuart'
+            layout: { padding: { top: 28, right: 10, left: 4, bottom: 2 } },
+            onClick: function(event, elements) {
+                if (!elements || elements.length === 0) return;
+                const pointIndex = elements[0]._index; // Chart.js versi 2 (AdminLTE)
+                const departmentKey = departmentKeys[pointIndex];
+                if (!departmentKey) return;
+                // Klik Stock Awal maupun Final Audit membuka modal perbandingan dua status.
+                openNcvsModal(upperKey, departmentKey);
             },
-
+            onHover: function(event, elements) {
+                canvas.style.cursor = elements && elements.length ? 'pointer' : 'default';
+            },
             legend: {
-                display: false
+                display: true,
+                position: 'bottom',
+                labels: { fontStyle: 'bold', fontColor: '#52627a', boxWidth: 9 }
             },
-
             tooltips: {
-                enabled: true,
-                backgroundColor: '#172b4d',
-                titleFontSize: 12,
-                bodyFontSize: 13,
-
                 callbacks: {
-                    label: function(tooltipItem) {
-                        return Number(tooltipItem.yLabel)
-                            .toLocaleString('id-ID') + ' Prs';
+                    label: function(tooltipItem, data) {
+                        const label = data.datasets[tooltipItem.datasetIndex].label || '';
+                        return label + ': ' + Number(tooltipItem.yLabel).toLocaleString('id-ID') + ' Prs';
                     }
                 }
             },
-
             scales: {
-
                 xAxes: [{
-                    gridLines: {
-                        display: false
-                    },
-                    ticks: {
-                        fontColor: '#718096',
-                        fontSize: 12,
-                        fontStyle: 'bold'
-                    }
+                    gridLines: { display: false },
+                    ticks: { fontColor: '#52627a' },
+                    barPercentage: 0.78,
+                    categoryPercentage: 0.72
                 }],
-
                 yAxes: [{
-                    gridLines: {
-                        color: '#edf1f7',
-                        drawBorder: false,
-                        borderDash: [4, 4]
-                    },
+                    gridLines: { color: 'rgba(148,163,184,.22)', drawBorder: false, zeroLineColor: '#cbd5e1' },
                     ticks: {
                         beginAtZero: true,
-                        display: false,
-                        suggestedMax: Math.max(...values, 1) * 1.18
+                        min: 0,
+                        max: upperAxisMax,
+                        maxTicksLimit: 6,
+                        padding: 9,
+                        fontColor: '#64748b',
+                        callback: function(value) { return Number(value).toLocaleString('id-ID'); }
                     }
                 }]
-
-            },
-
-            // KLIK BATANG GRAFIK STOCK AWAL
-            onClick: function(event, elements) {
-
-                if (colorType !== 'stock') return;
-
-                if (elements.length > 0) {
-
-                    const index = elements[0]._index;
-                    const ncvs = labels[index];
-
-                    window.location.href =
-                        'detail-data.php?ncvs=' + encodeURIComponent(ncvs);
-
-                }
-
-            },
-
-            // UBAH KURSOR JADI POINTER
-            onHover: function(event, elements) {
-
-                canvas.style.cursor =
-                    (colorType === 'stock' && elements.length > 0)
-                        ? 'pointer'
-                        : 'default';
-
             }
-
-        }
-
+        },
+        plugins: [qtyValueLabels]
     });
-
 }
 
+// Data rincian yang sama dengan angka pembentuk kartu Matching Rate di PHP.
+const matchingRateDetails = <?= json_encode([
+    'upper1' => $dashboard['upper1']['departments'],
+    'upper2' => $dashboard['upper2']['departments']
+], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+const matchingDeptNames = { sm1: 'Supermarket - 1', sm2: 'Supermarket - 2', assy: 'Assembling' };
 
+function formatDashboardNumber(value) {
+    return Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 0 });
+}
 
-// GENERATE CHART ADIS 1 DAN ADIS 2
+function showMatchingRateDetail(card) {
+    const upperKey = card.getAttribute('data-upper');
+    const deptKey = card.getAttribute('data-department');
+    const detail = matchingRateDetails[upperKey] && matchingRateDetails[upperKey][deptKey];
+    if (!detail) return;
 
-Object.keys(dashboardData).forEach(function(key) {
+    const stock = Number(detail.stock) || 0;
+    const audit = Number(detail.audit) || 0;
+    const match = Number(detail.match) || 0;
+    const rate = stock > 0 ? (match / stock) * 100 : 0;
 
-    const data = dashboardData[key];
+    document.getElementById('matchingRateDetailTitle').textContent = 'Rincian Matching Rate - ' + (matchingDeptNames[deptKey] || deptKey);
+    document.getElementById('matchingRateDetailSubtitle').textContent = (upperKey === 'upper1' ? 'Upper-1' : 'Upper-2') + ' | Perbandingan Stock Awal dan Final Audit';
+    document.getElementById('detailStockQty').textContent = formatDashboardNumber(stock);
+    document.getElementById('detailAuditQty').textContent = formatDashboardNumber(audit);
+    document.getElementById('detailMatchQty').textContent = formatDashboardNumber(match);
+    document.getElementById('detailMatchRate').textContent = rate.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
+    document.getElementById('detailUnmatchedStock').textContent = formatDashboardNumber(Math.max(0, stock - match));
+    document.getElementById('detailUnmatchedAudit').textContent = formatDashboardNumber(Math.max(0, audit - match));
+    $('#matchingRateDetailModal').modal('show');
+}
 
-    // STOCK AWAL - BIRU
-
-    createChart(
-        'stockChart_' + key,
-        data.ncvs,
-        data.stock,
-        'stock'
-    );
-
-    // FINAL AUDIT - HIJAU
-
-    createChart(
-        'auditChart_' + key,
-        data.ncvs,
-        data.audit,
-        'audit'
-    );
-
-});
-
-</script>
-
-
-<!-- NOTIFICATION -->
-
-<script>
-
-document.addEventListener('DOMContentLoaded', function () {
-
-    const toast = document.getElementById("liveToast");
-
-    if (!toast) return;
-
-    const progress = toast.querySelector(".toast-progress-bar");
-
-    const duration = 3000;
-
-    if (progress) {
-        progress.style.animationDuration = duration + "ms";
-    }
-
-    const closeButton = toast.querySelector('.close');
-
-    if (closeButton) {
-
-        closeButton.onclick = () => {
-
-            toast.classList.add("hide");
-
-            setTimeout(() => toast.remove(), 400);
-
-        };
-
-    }
-
-    setTimeout(() => {
-
-        if (document.body.contains(toast)) {
-
-            toast.classList.add("hide");
-
-            setTimeout(() => toast.remove(), 400);
-
+document.querySelectorAll('.department-rate-card[role="button"]').forEach(function(card) {
+    card.addEventListener('click', function() { showMatchingRateDetail(card); });
+    card.addEventListener('keydown', function(event) {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            showMatchingRateDetail(card);
         }
-
-    }, duration);
-
+    });
 });
 
+makeUpperChart('chart-upper1', dashboardChartData.upper1);
+makeUpperChart('chart-upper2', dashboardChartData.upper2);
 </script>
-
 </body>
-
 </html>
