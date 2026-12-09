@@ -139,6 +139,12 @@ while ($row = mysqli_fetch_assoc($result)) {
         $itemData[$itemKey] = [
             'upper' => $upperKey,
             'department' => $deptKey,
+            'ncvs' => $ncvsNumber,
+            'area' => $area,
+            'style' => (string)$row['style_name'],
+            'category' => (string)$row['category'],
+            'status_set' => (string)$row['status_set'],
+            'size' => (string)$row['size'],
             'stock' => 0,
             'audit' => 0
         ];
@@ -153,10 +159,28 @@ while ($row = mysqli_fetch_assoc($result)) {
     }
 }
 
-// Qty Match = nilai terkecil Stock Awal dan Final Audit untuk identitas item yang sama setelah normalisasi teks.
+// Hitung Qty Match sekaligus siapkan rincian komparasi per identitas item.
+$matchingItemDetails = ['upper1' => ['assy' => [], 'sm1' => [], 'sm2' => []], 'upper2' => ['assy' => [], 'sm1' => [], 'sm2' => []]];
 foreach ($itemData as $item) {
     $matchedQty = min($item['stock'], $item['audit']);
+    $unmatchedStock = max(0, $item['stock'] - $item['audit']);
+    $unmatchedAudit = max(0, $item['audit'] - $item['stock']);
     $dashboard[$item['upper']]['departments'][$item['department']]['match'] += $matchedQty;
+
+    // Simpan identitas asli untuk ditampilkan di tabel modal; key normalisasi hanya untuk proses matching.
+    $matchingItemDetails[$item['upper']][$item['department']][] = [
+        'ncvs' => $item['ncvs'],
+        'area' => $item['area'],
+        'style' => $item['style'],
+        'category' => $item['category'],
+        'status_set' => $item['status_set'],
+        'size' => $item['size'],
+        'stock' => $item['stock'],
+        'audit' => $item['audit'],
+        'match' => $matchedQty,
+        'unmatched_stock' => $unmatchedStock,
+        'unmatched_audit' => $unmatchedAudit
+    ];
 }
 
 // Hitung Match Rate setiap departemen dan total setiap Upper.
@@ -377,7 +401,7 @@ foreach ($dashboard as $upperKey => $upper) {
 
     <!-- Modal Rincian Matching Rate per Upper dan Departemen -->
     <div class="modal fade" id="matchingRateDetailModal" tabindex="-1" role="dialog" aria-labelledby="matchingRateDetailTitle" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+        <div class="modal-dialog modal-xl modal-dialog-centered" role="document">
             <div class="modal-content" style="border:0;border-radius:18px;overflow:hidden;">
                 <div class="modal-header">
                     <div>
@@ -409,7 +433,22 @@ foreach ($dashboard as $upperKey => $upper) {
                         <span>Belum Match dari Stock Awal: <strong id="detailUnmatchedStock">0</strong> Prs</span>
                         <span>Selisih Final Audit: <strong id="detailUnmatchedAudit">0</strong> Prs</span>
                     </div>
-                    <p class="text-muted small mt-3 mb-0">Qty Match dihitung dari jumlah terkecil Stock Awal dan Final Audit untuk setiap identitas item yang cocok.</p>
+                    <div class="d-flex flex-wrap align-items-center justify-content-between mt-4 mb-2">
+                        <div class="font-weight-bold">Komparasi per Item</div>
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Filter detail matching">
+                            <button type="button" class="btn btn-primary active" id="showMatchedItems">Qty Match</button>
+                            <button type="button" class="btn btn-outline-warning" id="showUnmatchedItems">Belum Match</button>
+                        </div>
+                    </div>
+                    <div class="table-responsive" style="max-height:390px;overflow:auto;border:1px solid #e5eaf1;border-radius:10px;">
+                        <table class="table table-sm table-hover table-bordered mb-0" style="font-size:12px;white-space:nowrap;">
+                            <thead class="thead-light" style="position:sticky;top:0;z-index:1;">
+                                <tr><th>NCVS</th><th>Area</th><th>Style</th><th>Category</th><th>Status Set</th><th>Size</th><th>Qty Awal</th><th>Qty Audit</th><th>Qty Match</th><th>Belum Match Awal</th><th>Selisih Audit</th></tr>
+                            </thead>
+                            <tbody id="matchingItemDetailBody"><tr><td colspan="11" class="text-center text-muted">Pilih kartu Matching Rate untuk melihat rincian.</td></tr></tbody>
+                        </table>
+                    </div>
+                    <p class="text-muted small mt-2 mb-0">Qty Match per item = nilai terkecil antara Stock Awal dan Final Audit. Tab Belum Match menampilkan item yang hanya ada di salah satu sisi atau memiliki selisih Qty.</p>
                 </div>
             </div>
         </div>
@@ -689,9 +728,36 @@ const matchingRateDetails = <?= json_encode([
     'upper2' => $dashboard['upper2']['departments']
 ], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
 const matchingDeptNames = { sm1: 'Supermarket - 1', sm2: 'Supermarket - 2', assy: 'Assembling' };
+const matchingItemDetails = <?= json_encode($matchingItemDetails, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+let matchingItemDetailMode = 'matched';
+let activeMatchingItems = [];
 
 function formatDashboardNumber(value) {
     return Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 0 });
+}
+
+function renderMatchingItemDetails() {
+    const tbody = document.getElementById('matchingItemDetailBody');
+    const rows = activeMatchingItems.filter(function(item) {
+        return matchingItemDetailMode === 'matched' ? Number(item.match) > 0 : (Number(item.unmatched_stock) > 0 || Number(item.unmatched_audit) > 0);
+    });
+    if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="11" class="text-center text-muted py-3">Tidak ada item pada kategori ini.</td></tr>';
+        return;
+    }
+    tbody.innerHTML = '';
+    rows.forEach(function(item) {
+        const tr = document.createElement('tr');
+        const values = [item.ncvs, item.area, item.style, item.category, item.status_set, item.size,
+            formatDashboardNumber(item.stock), formatDashboardNumber(item.audit), formatDashboardNumber(item.match),
+            formatDashboardNumber(item.unmatched_stock), formatDashboardNumber(item.unmatched_audit)];
+        values.forEach(function(value) {
+            const td = document.createElement('td');
+            td.textContent = value == null ? '' : value;
+            tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+    });
 }
 
 function showMatchingRateDetail(card) {
@@ -704,6 +770,11 @@ function showMatchingRateDetail(card) {
     const audit = Number(detail.audit) || 0;
     const match = Number(detail.match) || 0;
     const rate = stock > 0 ? (match / stock) * 100 : 0;
+    activeMatchingItems = (matchingItemDetails[upperKey] && matchingItemDetails[upperKey][deptKey]) || [];
+    matchingItemDetailMode = 'matched';
+    document.getElementById('showMatchedItems').className = 'btn btn-primary active';
+    document.getElementById('showUnmatchedItems').className = 'btn btn-outline-warning';
+    renderMatchingItemDetails();
 
     document.getElementById('matchingRateDetailTitle').textContent = 'Rincian Matching Rate - ' + (matchingDeptNames[deptKey] || deptKey);
     document.getElementById('matchingRateDetailSubtitle').textContent = (upperKey === 'upper1' ? 'Upper-1' : 'Upper-2') + ' | Perbandingan Stock Awal dan Final Audit';
@@ -715,6 +786,19 @@ function showMatchingRateDetail(card) {
     document.getElementById('detailUnmatchedAudit').textContent = formatDashboardNumber(Math.max(0, audit - match));
     $('#matchingRateDetailModal').modal('show');
 }
+
+document.getElementById('showMatchedItems').addEventListener('click', function() {
+    matchingItemDetailMode = 'matched';
+    this.className = 'btn btn-primary active';
+    document.getElementById('showUnmatchedItems').className = 'btn btn-outline-warning';
+    renderMatchingItemDetails();
+});
+document.getElementById('showUnmatchedItems').addEventListener('click', function() {
+    matchingItemDetailMode = 'unmatched';
+    this.className = 'btn btn-warning active';
+    document.getElementById('showMatchedItems').className = 'btn btn-outline-primary';
+    renderMatchingItemDetails();
+});
 
 document.querySelectorAll('.department-rate-card[role="button"]').forEach(function(card) {
     card.addEventListener('click', function() { showMatchingRateDetail(card); });

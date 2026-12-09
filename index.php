@@ -121,11 +121,11 @@ checkAuth();
 
                   <li class="list-group-item">
                     Material yang dihitung saat SO adalah
-                    <b>Upper, Outsole, Texon & Insole</b>.
+                    <b>Upper, & Insole</b>.
                   </li>
 
                   <li class="list-group-item">
-                    <b>Upper</b> yang set dengan <b>Texon, Insole & Outsole</b>,
+                    <b>Upper</b> yang set dengan <b>Outsole</b>,
                     dijadikan satu dan disusun pada
                     <b>Conveyor Assembling</b>.
                   </li>
@@ -138,7 +138,7 @@ checkAuth();
 
                   <li class="list-group-item">
                     Untuk Material yang <b>SET</b>
-                    (<b>Upper, Texon, Insole & Outsole</b>) dan
+                    (<b>Upper & Outsole</b>) dan
                     sepatu yang ada di area <b>CTPAT</b>
                     diinput menggunakan
                     <b>System Aplikasi SO</b>.
@@ -146,7 +146,7 @@ checkAuth();
 
                   <li class="list-group-item">
                     Untuk Material yang <b>NON SET</b>
-                    (<b>Upper, Texon, Insole & Outsole</b>)
+                    (<b>Upper & Outsole</b>)
                     diinput menggunakan
                     <b>System Aplikasi SO</b>.
                   </li>
@@ -170,7 +170,7 @@ checkAuth();
                   <!-- Highlight NON SET -->
                   <li class="list-group-item bg-warning-subtle">
                     <b>Inventory Komponen NON SET</b>
-                    (<b>Upper, Texon, Insole & Outsole</b>)
+                    (<b>Upper & Outsole</b>)
                     pada <b>Rack</b> maksimal
                     <b>4 Lot (252 × 4 = 1008 pasang)</b>.
                   </li>
@@ -192,10 +192,16 @@ checkAuth();
 
                   <li class="list-group-item">
                     Untuk line <b>shift 1</b> tanggal
-                    <b>26 & 27</b>, <b>NCVS (107, 109 & 112)</b>
-                    hanya mendata komponen
-                    <b>NON SET</b>
-                    (<b>Upper, Texon, Insole</b>).
+                    <b>31 Desember 2026</b>, <b>NCVS (108 & 110)</b>
+                    di data & dipindahkan ke line Assembling yang kosong dan akan dilakukan 
+                    <b>Audit tanggal 2 Jan 2027</b>
+                  </li>
+
+                  <li class="list-group-item">
+                    Untuk line <b>shift 2</b> tanggal
+                    <b>31 Desember 2026</b>, <b>NCVS (107 & 109)</b>
+                    di data dan akan dilakukan 
+                    <b>Audit tanggal 2 Jan 2027</b>
                   </li>
 
                 </ol>
@@ -219,15 +225,15 @@ checkAuth();
                   <li class="list-group-item bg-light">
                     <b>Material SET</b> adalah material yang
                     <b>lengkap secara jumlah, model, style, dan size</b>
-                    dengan <b>4 komponen</b>:
-                    <b>Upper, Texon, Insole & Outsole</b>.
+                    dengan <b>2 komponen</b>:
+                    <b>Upper & Outsole</b>.
                   </li>
 
                   <li class="list-group-item bg-light">
                     <b>Material NON SET</b> adalah material yang
                     <b>tidak lengkap secara jumlah, model, style, dan size</b>
-                    dengan <b>4 komponen</b>:
-                    <b>Upper, Texon, Insole & Outsole</b>.
+                    dengan <b>2 komponen</b>:
+                    <b>Upper & Outsole</b>.
                   </li>
 
                   <li class="list-group-item bg-light">
@@ -274,7 +280,7 @@ checkAuth();
                         <td>Upper Set, Upper Non Set & Shoe</td>
                         <td>
                           Upper yang sudah <b>Set</b> dengan
-                          <b>Texon, Insole & Outsole</b> atau
+                          <b> Outsole</b> atau
                           hanya <b>Upper saja</b> dan sudah
                           menjadi <b>Sepatu</b>
                         </td>
@@ -286,7 +292,7 @@ checkAuth();
                         <td>Outsole yang belum <b>Set</b></td>
                       </tr>
 
-                      <tr>
+                      <!-- <tr>
                         <td class="fw-bold text-center">SA.UCI</td>
                         <td>Insole Non Set</td>
                         <td>Insole yang belum <b>Set</b></td>
@@ -296,7 +302,7 @@ checkAuth();
                         <td class="fw-bold text-center">SA.UTS</td>
                         <td>Texon Non Set</td>
                         <td>Texon yang belum <b>Set</b></td>
-                      </tr>
+                      </tr> -->
                     </tbody>
 
                   </table>

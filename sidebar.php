@@ -106,6 +106,12 @@ require_once __DIR__ . '/function.php';
                                 <p>Report Final SO</p>
                             </a>
                         </li>
+                        <li class="nav-item">
+                            <a href="report-audit.php" class="nav-link">
+                                <i class="far fa-circle nav-icon"></i>
+                                <p>Report Hasil Audit</p>
+                            </a>
+                        </li>
                     </ul>
                 </li>
                 <?php endif; ?>
