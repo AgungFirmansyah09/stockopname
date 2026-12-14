@@ -7,12 +7,54 @@ checkAuth();
 // —– Cek AJAX request —–  
 if (isset($_GET['ncvs'])) {
     $ncvs = $_GET['ncvs'];
+    $area = $_GET['area'] ?? ''; // Menangkap parameter area jika dikirim
+
+    // Bangun kondisi filter area secara dinamis
+    $areaCondition = "";
+    if (!empty($area)) {
+        // Pecah string berdasarkan koma, bersihkan spasi, dan amankan dari SQL Injection
+        $areaArray = array_map(function($item) use ($conn) {
+            return "'" . mysqli_real_escape_string($conn, trim($item)) . "'";
+        }, explode(',', $area));
+
+        // Gabungkan menjadi format SQL IN: ('Area-Lasting', 'Area-Finishing', ...)
+        $areaIn = implode(',', $areaArray);
+        $areaCondition = " AND area IN ($areaIn) ";
+    }
+
     $sql = "
-      SELECT * FROM tbl_transac
-      WHERE status_transac = 'For_Validation'
-        AND ncvs = '". mysqli_real_escape_string($conn, $ncvs) ."'
-      ORDER BY last_update DESC
-    ";
+    SELECT *
+      FROM tbl_transac
+      WHERE status_transac = 'Final_SO'
+        AND ncvs = '" . mysqli_real_escape_string($conn, $ncvs) . "'
+        $areaCondition
+      ORDER BY
+          FIELD(area,
+              'Area-SM1',
+              'Area-SM2',
+              'Area-Lasting',
+              'Area-Cementing',
+              'Area-Finishing',
+              'Area-CTPAT'
+          ),
+          CASE
+              WHEN status_set = 'SET' THEN 1
+              WHEN status_set = 'NON-SET' THEN 2
+              ELSE 3
+          END,
+          CASE
+              WHEN category LIKE 'SA.UPR.%' THEN 1
+              WHEN category LIKE 'SA.BTM.%' THEN 2
+              WHEN category LIKE 'SA.UCI.%' THEN 3
+              WHEN category LIKE 'SA.UTS.%' THEN 4
+              ELSE 5
+          END,
+          style_name ASC,
+          category ASC,
+          size ASC,
+          last_update DESC
+      ";
+
     $res = mysqli_query($conn, $sql);
     $out = [];
     while ($r = mysqli_fetch_assoc($res)) {
@@ -20,7 +62,7 @@ if (isset($_GET['ncvs'])) {
     }
     header('Content-Type: application/json');
     echo json_encode($out);
-    exit;  // penting: hentikan sisa output HTML
+    exit; // penting: hentikan sisa output HTML
 }
 
 ?>
@@ -30,7 +72,7 @@ if (isset($_GET['ncvs'])) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Stock Opname | Report-Final</title>
+  <title>Stock Opname | Report-Final SO</title>
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="dist/img/logo-stock.png">
@@ -126,13 +168,13 @@ if (isset($_GET['ncvs'])) {
       <div class="container-fluid">
         <div class="row mb-2">
           <div class="col-sm-6">
-            <h1>Data Stock Opname For Validation</h1>
+            <h1>Data Stock Opname For Final SO</h1>
           </div>
           <div class="col-sm-6">
             <ol class="breadcrumb float-sm-right">
               <li class="breadcrumb-item"><a href="index.php">Home</a></li>
               <li class="breadcrumb-item">Report</li>
-              <li class="breadcrumb-item active">Report final SO</li>
+              <li class="breadcrumb-item active">Reprot for Final SO</li>
             </ol>
           </div>
         </div>
@@ -180,6 +222,15 @@ if (isset($_GET['ncvs'])) {
                         <option value="206">206</option>
                       </select>
                     </div>  
+                    <div class="form-group">
+                      <label>Area</label>
+                      <select class="form-control select2" name="area" id="area"   style="width: 100%;">
+                        <option selected="selected" value="">Select Area</option>
+                        <option value="Area-SM1">Supermarket-1</option>
+                        <option value="Area-SM2">Supermarket-2</option>
+                        <option value="Area-Lasting, Area-Finishing, Area-Cementing, Area-CTPAT ">Assembly</option>
+                      </select>
+                    </div>  
                 </div>
                 <!-- /.card-body -->
                 <div class="card-footer">
@@ -191,7 +242,7 @@ if (isset($_GET['ncvs'])) {
 
             <div class="card">
               <div class="card-header d-flex align-items-center">
-                <h3 class="card-title mb-0">Data Stock Opname For Validation</h3>
+                <h3 class="card-title mb-0">Data Stock Opname For Final SO</h3>
                 <div class="d-flex ml-auto">
                     <a id="btnExportPdf" target="_blank" class="btn btn-info d-flex align-items-center mr-2">
                         <i class="fas fa-file-pdf mr-2"></i> Print PDF
@@ -310,6 +361,7 @@ document.getElementById("formSearch").addEventListener("submit", function(e){
     e.preventDefault();
 
     const ncvs = document.getElementById("ncvs").value;
+    const area = document.getElementById("area").value; // 1. Ambil nilai dari select area
     const tbody = document.getElementById("dataBody");
 
     // Hapus pesan default saat mulai search
@@ -321,7 +373,10 @@ document.getElementById("formSearch").addEventListener("submit", function(e){
         table = null;
     }
 
-    fetch("report-validation.php?ncvs=" + ncvs)
+    // 2. Susun URL dengan parameter ncvs dan area (gunakan encodeURIComponent agar koma/spasi aman)
+    const url = `report-final.php?ncvs=${encodeURIComponent(ncvs)}&area=${encodeURIComponent(area)}`;
+
+    fetch(url)
       .then(res => res.json())
       .then(data => {
           let no = 1;
@@ -339,8 +394,9 @@ document.getElementById("formSearch").addEventListener("submit", function(e){
           }
 
           // Isi tabel jika ada data
+          let rowsHtml = ""; // Lebih cepat & ringan merangkai string dulu sebelum masuk DOM
           data.forEach(r => {
-              tbody.innerHTML += `
+              rowsHtml += `
                 <tr>
                   <td>${no++}</td>
                   <td>${r.ncvs}</td>
@@ -353,14 +409,19 @@ document.getElementById("formSearch").addEventListener("submit", function(e){
                 </tr>
               `;
           });
+          tbody.innerHTML = rowsHtml;
 
           table = $('#example1').DataTable({
               responsive: true,
               autoWidth: false
           });
+      })
+      .catch(err => {
+          console.error("Gagal mengambil data:", err);
       });
 });
 </script>
+
 
 
 <!-- Page specific script -->
@@ -376,37 +437,39 @@ document.getElementById("formSearch").addEventListener("submit", function(e){
 </script>
 
 <!-- Export PDF -->
- <script>
-  document.getElementById("btnExportPdf").addEventListener("click", function () {
-
+<script>
+document.getElementById("btnExportPdf").addEventListener("click", function () {
     let ncvs = document.getElementById("ncvs").value;
+    let area = document.getElementById("area").value; // Ambil nilai area
 
-    if (!ncvs) {
+    if (!ncvs || ncvs.trim() === "") {
         alert("Pilih NCVS dulu!");
         return;
     }
 
-    window.open("export_pdf_final.php?ncvs=" + encodeURIComponent(ncvs), "_blank");
-  });
- </script>
+    // Kirim ncvs dan area ke export_pdf.php
+    let url = `export_pdf.php?ncvs=${encodeURIComponent(ncvs)}&area=${encodeURIComponent(area)}`;
+    window.open(url, "_blank");
+});
+</script>
 
 <!-- Export CSV -->
- <script>
-  document.getElementById("btnExportCsv").addEventListener("click", function() {
-
+<script>
+document.getElementById("btnExportCsv").addEventListener("click", function() {
     let ncvs = document.getElementById("ncvs").value; 
-    // ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    // INI WAJIB: ambil VALUE, bukan objek
+    let area = document.getElementById("area").value; // Ambil nilai area
 
     if (!ncvs || ncvs.trim() === "") {
         alert("Silakan pilih NCVS dulu!");
         return;
     }
 
-    window.location.href = "export_csv_final.php?ncvs=" + encodeURIComponent(ncvs);
+    // Kirim ncvs dan area ke export_csv.php
+    let url = `export_csv.php?ncvs=${encodeURIComponent(ncvs)}&area=${encodeURIComponent(area)}`;
+    window.location.href = url;
 });
-
 </script>
+
 
 
 <!-- Data_table -->

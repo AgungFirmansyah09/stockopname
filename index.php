@@ -312,10 +312,6 @@ checkAuth();
             </div>
           </div>
 
-
-
-
-
           <!-- ./col -->
         </div>
         <!-- /.row -->

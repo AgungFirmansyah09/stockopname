@@ -176,8 +176,8 @@ $Style = mysqli_query($conn, "SELECT * FROM tbl_master_style");
                         <option selected="selected" value="">Category</option>
                         <option value="SA.UPR">Upper</option>
                         <option value="SA.BTM">Outsole</option>
-                        <option value="SA.UTS">Texon</option>
-                        <option value="SA.UCI">Insole</option>
+                        <!-- <option value="SA.UTS">Texon</option>
+                        <option value="SA.UCI">Insole</option> -->
                       </select>
                     </div>
                     <div class="form-group">
