@@ -1,9 +1,13 @@
 <?php
-// menghubungkan php dengan koneksi database
+// Koneksi database dan data Master User
 require_once __DIR__ . '/function.php';
-
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 $users = mysqli_query($conn, "SELECT * FROM `tbl_user`");
-
+$importPreview = $_SESSION['user_import_preview'] ?? [];
+$importErrors = $_SESSION['user_import_errors'] ?? [];
+$importToken = $_SESSION['user_import_token'] ?? '';
 ?>
 
 
@@ -132,10 +136,81 @@ $users = mysqli_query($conn, "SELECT * FROM `tbl_user`");
         <div class="row">
           <!-- left column -->
           <div class="col-md-12">
-            <!-- Form Stock Opname elements -->
+            <!-- IMPORT EXCEL MASTER USER -->
+            <div class="card card-success">
+              <div class="card-header">
+                <h3 class="card-title"><i class="fas fa-file-excel mr-1"></i> Import Master User dari Excel</h3>
+              </div>
+              <form action="import-user.php" method="POST" enctype="multipart/form-data">
+                <div class="card-body">
+                  <div class="form-group">
+                    <label>File Excel (.xlsx)</label>
+                    <div class="custom-file">
+                      <input type="file" class="custom-file-input" id="file_user" name="file_user" accept=".xlsx" required>
+                      <label class="custom-file-label" for="file_user">Pilih file Excel</label>
+                    </div>
+                    <small class="form-text text-muted">Maksimal 5 MB. Kolom wajib: username, nik_user, name_ncvs, authorize.</small>
+                  </div>
+                  <div class="form-group mb-0">
+                    <label>Updated By</label>
+                    <input type="text" class="form-control" name="updated_by" value="Agung" required>
+                  </div>
+                </div>
+                <div class="card-footer">
+                  <button type="submit" name="preview_users" class="btn btn-success"><i class="fas fa-upload mr-1"></i> Upload & Preview</button>
+                  <a href="template/template-master-user.xlsx" class="btn btn-default"><i class="fas fa-download mr-1"></i> Download Template</a>
+                </div>
+              </form>
+            </div>
+
+            <?php if (isset($_GET['import_preview']) && $importToken !== ''): ?>
+            <div class="card card-info">
+              <div class="card-header"><h3 class="card-title">Preview Hasil Import</h3></div>
+              <div class="card-body">
+                <div class="alert alert-info">Periksa data sebelum disimpan. Password seluruh user baru akan menggunakan <b>123456</b>.</div>
+                <p><b>Data valid:</b> <?= count($importPreview); ?> &nbsp; | &nbsp; <b>Data bermasalah:</b> <?= count($importErrors); ?></p>
+                <?php if ($importPreview): ?>
+                <div class="table-responsive">
+                  <table class="table table-bordered table-sm">
+                    <thead><tr><th>No</th><th>Username</th><th>NIK</th><th>NCVS</th><th>Authorize</th><th>Status</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($importPreview as $i => $row): ?>
+                      <tr><td><?= $i + 1; ?></td><td><?= htmlspecialchars($row['username']); ?></td><td><?= htmlspecialchars($row['nik_user']); ?></td><td><?= htmlspecialchars($row['name_ncvs']); ?></td><td><?= htmlspecialchars($row['authorize']); ?></td><td><span class="badge badge-success">Valid</span></td></tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                  </table>
+                </div>
+                <?php endif; ?>
+                <?php if ($importErrors): ?>
+                <h5 class="mt-3 text-danger">Baris yang tidak dapat diimport</h5>
+                <div class="table-responsive">
+                  <table class="table table-bordered table-sm">
+                    <thead><tr><th>Baris Excel</th><th>Username</th><th>NIK</th><th>Keterangan</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($importErrors as $error): ?>
+                      <tr><td><?= (int)$error['row']; ?></td><td><?= htmlspecialchars($error['username']); ?></td><td><?= htmlspecialchars($error['nik_user']); ?></td><td><?= htmlspecialchars($error['reason']); ?></td></tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                  </table>
+                </div>
+                <?php endif; ?>
+              </div>
+              <div class="card-footer">
+                <?php if ($importPreview): ?>
+                <form action="import-user.php" method="POST" class="d-inline">
+                  <input type="hidden" name="import_token" value="<?= htmlspecialchars($importToken, ENT_QUOTES); ?>">
+                  <button type="submit" name="submit_import_users" class="btn btn-primary" onclick="return confirm('Simpan <?= count($importPreview); ?> user valid ke database?')"><i class="fas fa-save mr-1"></i> Submit Data Valid</button>
+                </form>
+                <?php endif; ?>
+                <a href="input-data-user.php" class="btn btn-default">Batal / Reset Preview</a>
+              </div>
+            </div>
+            <?php endif; ?>
+
+            <!-- Form input manual (tetap dipertahankan) -->
             <div class="card card-primary">
               <div class="card-header">
-                <h3 class="card-title">Input data Master User</h3>
+                <h3 class="card-title">Input Master User Manual</h3>
               </div>
               <!-- /.card-header -->
               <!-- form start -->
@@ -230,11 +305,11 @@ $users = mysqli_query($conn, "SELECT * FROM `tbl_user`");
                       <?php foreach ($users as $user): ?>
                     <tr>
                         <td><?= $no++; ?></td>
-                        <td><?= $user['username']; ?></td>
-                        <td><?= $user['nik_user']; ?></td>
-                        <td><?= $user['name_ncvs']; ?></td>
-                        <td><?= $user['authorize']; ?></td>
-                        <td><?= $user['last_update']; ?></td>
+                        <td><?= htmlspecialchars($user['username']); ?></td>
+                        <td><?= htmlspecialchars($user['nik_user']); ?></td>
+                        <td><?= htmlspecialchars($user['name_ncvs']); ?></td>
+                        <td><?= htmlspecialchars($user['authorize']); ?></td>
+                        <td><?= htmlspecialchars($user['last_update']); ?></td>
                     </tr>
                       <?php endforeach; ?>                   
                     </tbody>
@@ -327,7 +402,13 @@ document.addEventListener('DOMContentLoaded', function () {
 <!-- Page specific script -->
 <script>
 //Initialize Select2 Elements
-    $('.select2').select2()
+    $('.select2').select2();
+
+    // Tampilkan nama file yang dipilih
+    $('#file_user').on('change', function () {
+      var fileName = this.files && this.files.length ? this.files[0].name : 'Pilih file Excel';
+      $(this).next('.custom-file-label').text(fileName);
+    });
 
     //Initialize Select2 Elements
     $('.select2bs4').select2({
