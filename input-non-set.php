@@ -7,6 +7,9 @@ checkAuth();
 
 $ncvs = mysqli_real_escape_string($conn, $_SESSION['name_ncvs']);
 
+// Data sementara untuk modal konfirmasi duplikasi NON SET
+$pendingNonSet = $_SESSION['pending_nonset'] ?? [];
+
 $Data_NonSET = mysqli_query($conn, "SELECT * 
   FROM tbl_transac 
   WHERE status_transac = 'For_Validation' 
@@ -589,6 +592,71 @@ $Style = mysqli_query($conn, "SELECT * FROM tbl_master_style");
   </div>
   <!-- /.content-wrapper -->
   <!-- /.content-wrapper -->
+
+  <!-- MODAL KONFIRMASI DUPLIKASI NON SET -->
+  <?php if (!empty($pendingNonSet)): ?>
+  <div class="modal fade" id="confirmDuplicateNonSet" tabindex="-1" role="dialog"
+       aria-labelledby="confirmDuplicateNonSetLabel" aria-hidden="true"
+       data-backdrop="static" data-keyboard="false">
+    <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+      <div class="modal-content">
+        <div class="modal-header bg-warning">
+          <h5 class="modal-title" id="confirmDuplicateNonSetLabel">
+            <i class="fas fa-exclamation-triangle mr-2"></i>Data Duplikat Ditemukan
+          </h5>
+        </div>
+        <div class="modal-body">
+          <p>Ditemukan data dengan kombinasi NCVS, Area, Style, Category, Size, dan Qty yang sama.</p>
+          <p>Untuk baris duplikat, Anda dapat memperbarui Qty data lama. Baris yang belum ada tetap ditambahkan sebagai data baru.</p>
+
+          <form action="function.php" method="POST" id="formConfirmNonSet">
+            <div class="table-responsive">
+              <table class="table table-bordered table-striped">
+                <thead>
+                  <tr><th>Size</th><th>Qty Saat Ini</th><th>Qty Baru</th><th>Status</th></tr>
+                </thead>
+                <tbody>
+                  <?php foreach ($pendingNonSet as $i => $row): ?>
+                    <tr>
+                      <td><?= htmlspecialchars($row['size'] ?? '', ENT_QUOTES, 'UTF-8'); ?></td>
+                      <?php if (!empty($row['id'])): ?>
+                        <td><?= htmlspecialchars((string)$row['qty'], ENT_QUOTES, 'UTF-8'); ?></td>
+                        <td>
+                          <input type="number" name="new_qty[<?= (int)$i; ?>]"
+                                 class="form-control"
+                                 value="<?= htmlspecialchars((string)$row['qty'], ENT_QUOTES, 'UTF-8'); ?>"
+                                 min="0.000001" step="any" required>
+                        </td>
+                        <td><span class="badge badge-warning">Duplikat</span></td>
+                      <?php else: ?>
+                        <td>-</td>
+                        <td><?= htmlspecialchars((string)$row['qty'], ENT_QUOTES, 'UTF-8'); ?></td>
+                        <td><span class="badge badge-success">Data Baru</span></td>
+                      <?php endif; ?>
+                    </tr>
+                  <?php endforeach; ?>
+                </tbody>
+              </table>
+            </div>
+            <div class="alert alert-info mb-0">
+              <i class="fas fa-info-circle mr-1"></i>
+              Qty baru akan menggantikan Qty lama, bukan dijumlahkan otomatis.
+            </div>
+            <div class="modal-footer px-0 pb-0">
+              <button type="submit" name="NonSet-cancel" value="1" formnovalidate class="btn btn-secondary">
+                <i class="fas fa-times mr-1"></i>Batal
+              </button>
+              <button type="submit" name="NonSet-confirm" value="1" class="btn btn-primary">
+                <i class="fas fa-save mr-1"></i>Konfirmasi &amp; Update Qty
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+  <?php endif; ?>
+
   <footer class="main-footer">
     <?php
     include 'footer.php';
@@ -735,6 +803,14 @@ $(function () {
 
 
 
+
+<?php if (!empty($pendingNonSet)): ?>
+<script>
+$(function () {
+    $('#confirmDuplicateNonSet').modal('show');
+});
+</script>
+<?php endif; ?>
 
 </body>
 </html>

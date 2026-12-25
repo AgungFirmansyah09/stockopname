@@ -21,6 +21,8 @@ require_once __DIR__ . '/function.php';
 
         <?php 
         $authorize = $_SESSION['authorize'] ?? '';
+        $nik = $_SESSION['nik_user'] ?? '';
+        $user_name = str_contains($nik, 'SM') ? $nik : '';
         ?>
 
         <nav class="mt-2">
@@ -44,7 +46,7 @@ require_once __DIR__ . '/function.php';
                         </p>
                     </a>
                     <ul class="nav nav-treeview">
-
+                        <?php if (($authorize == 'User' || $authorize == 'Admin') && !$user_name): ?>
                         <!-- Komponen NON SET -->
                         <li class="nav-item">
                             <a href="input-non-set.php" class="nav-link">
@@ -60,6 +62,17 @@ require_once __DIR__ . '/function.php';
                                 <p>Komponen SET</p>
                             </a>
                         </li>
+                        <?php endif;?>
+
+                        <?php if ($authorize == 'User'  && $user_name): ?>
+                        <!-- Validasi VSS SM -->
+                        <li class="nav-item">
+                            <a href="validasi-sm-vss.php" class="nav-link">
+                                <i class="nav-icon fas fa-clipboard-check"></i>
+                                <p>Validasi SM VSS</p>
+                            </a>
+                        </li>
+                        <?php endif;?>
 
                         
 

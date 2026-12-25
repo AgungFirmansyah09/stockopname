@@ -82,54 +82,326 @@ if (isset($_POST['Set-submit'])) {
 
     date_default_timezone_set('Asia/Jakarta');
 
-    $updated_by       = mysqli_real_escape_string($conn, $_POST['updated_by']); // simpan ke "updated_by"
-    $ncvs           = mysqli_real_escape_string($conn, $_POST['ncvs']);
-    $style_name     = mysqli_real_escape_string($conn, $_POST['style_name']);
-    $area           = mysqli_real_escape_string($conn, $_POST['area']);
-    $category       = "SA.UPR";
-    $status_set     = mysqli_real_escape_string($conn, $_POST['status_set']);
-    $status_transac = mysqli_real_escape_string($conn, $_POST['status_transac']);
-    $last_update    = date('Y-m-d H:i:s');
+    $updated_by       = $_SESSION['username'] ?? '';
+    $ncvs             = $_SESSION['name_ncvs'] ?? '';
+    $style_name       = trim($_POST['style_name'] ?? '');
+    $area             = trim($_POST['area'] ?? '');
+    $category         = 'SA.UPR';
+    $status_set       = 'SET';
+    $status_transac   = 'For_Validation';
+    $last_update      = date('Y-m-d H:i:s');
 
-    $sizes = $_POST['size'];
+    $sizes = $_POST['size'] ?? [];
 
-    // VALIDASI WAJIB
-    if (empty($area) || empty($style_name)) {
+    if ($area === '' || $style_name === '') {
         $_SESSION['red_notif'] = "Area dan Style wajib dipilih!";
         header("Location: input-set.php");
         exit();
     }
 
-    $adaData = false;
+    if (!is_array($sizes)) {
+        $_SESSION['red_notif'] = "Format data size tidak valid!";
+        header("Location: input-set.php");
+        exit();
+    }
+
+    $pending = [];
+    $adaDuplikat = false;
+
+    // Prepared statement untuk mencari duplikat
+    $stmtCheck = mysqli_prepare($conn, "
+        SELECT id_transac, qty
+        FROM tbl_transac
+        WHERE ncvs = ?
+          AND area = ?
+          AND style_name = ?
+          AND category = ?
+          AND size = ?
+          AND qty = ?
+          AND status_set = 'SET'
+        LIMIT 1
+    ");
 
     foreach ($sizes as $size_code => $qty) {
 
-        $qty = trim($qty);
+        $qty = trim((string)$qty);
+        $size_code = trim((string)$size_code);
 
-        if ($qty !== "" && is_numeric($qty) && $qty > 0) {
+        if ($qty === '' || !is_numeric($qty) || (float)$qty <= 0) {
+            continue;
+        }
 
-            $adaData = true;
+        if ($size_code === '') {
+            continue;
+        }
 
-            $size_code = mysqli_real_escape_string($conn, $size_code);
-            $qty       = mysqli_real_escape_string($conn, $qty);
+        // Cek duplikat berdasarkan 6 field
+        mysqli_stmt_bind_param(
+            $stmtCheck,
+            "ssssss",
+            $ncvs,
+            $area,
+            $style_name,
+            $category,
+            $size_code,
+            $qty
+        );
 
-            $insert = mysqli_query($conn, "
-                INSERT INTO tbl_transac
-                (ncvs, style_name, category, status_set, size, qty, area, updated_by, status_transac, last_update)
-                VALUES
-                ('$ncvs', '$style_name', '$category', '$status_set', '$size_code', '$qty', '$area', '$updated_by', '$status_transac', '$last_update')
-            ");
+        mysqli_stmt_execute($stmtCheck);
 
-            if (!$insert) {
-                echo "Error SQL: " . mysqli_error($conn);
-                exit();
-            }
+        $result = mysqli_stmt_get_result($stmtCheck);
+        $duplicate = mysqli_fetch_assoc($result);
+
+        if ($duplicate) {
+
+            $adaDuplikat = true;
+
+            $pending[] = [
+                'id'       => $duplicate['id_transac'],
+                'ncvs'     => $ncvs,
+                'area'     => $area,
+                'style_name' => $style_name,
+                'category' => $category,
+                'status_set' => $status_set,
+                'status_transac' => $status_transac,
+                'size'     => $size_code,
+                'qty'      => $qty,
+                'updated_by' => $updated_by,
+                'last_update' => $last_update
+            ];
+
+        } else {
+
+            // Data baru, belum ditemukan duplikat
+            $pending[] = [
+                'id'       => null,
+                'ncvs'     => $ncvs,
+                'area'     => $area,
+                'style_name' => $style_name,
+                'category' => $category,
+                'status_set' => $status_set,
+                'status_transac' => $status_transac,
+                'size'     => $size_code,
+                'qty'      => $qty,
+                'updated_by' => $updated_by,
+                'last_update' => $last_update
+            ];
         }
     }
 
-    // NOTIF
-    $_SESSION['green_notif'] = 
-        $adaData ? "Data berhasil disimpan." : "Tidak ada qty yang diinput.";
+    mysqli_stmt_close($stmtCheck);
+
+    if (empty($pending)) {
+        $_SESSION['red_notif'] = "Tidak ada qty yang diinput.";
+        header("Location: input-set.php");
+        exit();
+    }
+
+    // Jika ada duplikat, simpan sementara dan tampilkan modal
+    if ($adaDuplikat) {
+
+        $_SESSION['pending_set'] = $pending;
+
+        header("Location: input-set.php");
+        exit();
+    }
+
+    // Jika tidak ada duplikat, langsung INSERT
+    mysqli_begin_transaction($conn);
+
+    try {
+
+        $stmtInsert = mysqli_prepare($conn, "
+            INSERT INTO tbl_transac
+            (ncvs, style_name, category, status_set, size, qty,
+             area, updated_by, status_transac, last_update)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ");
+
+        foreach ($pending as $row) {
+
+            mysqli_stmt_bind_param(
+                $stmtInsert,
+                "ssssssssss",
+                $row['ncvs'],
+                $row['style_name'],
+                $row['category'],
+                $row['status_set'],
+                $row['size'],
+                $row['qty'],
+                $row['area'],
+                $row['updated_by'],
+                $row['status_transac'],
+                $row['last_update']
+            );
+
+            if (!mysqli_stmt_execute($stmtInsert)) {
+                throw new Exception(mysqli_stmt_error($stmtInsert));
+            }
+        }
+
+        mysqli_stmt_close($stmtInsert);
+        mysqli_commit($conn);
+
+        $_SESSION['green_notif'] = "Data berhasil disimpan.";
+
+    } catch (Exception $e) {
+
+        mysqli_rollback($conn);
+        $_SESSION['red_notif'] = "Gagal menyimpan data SET.";
+
+    }
+
+    header("Location: input-set.php");
+    exit();
+}
+
+// SET CONFIRMATION
+if (isset($_POST['Set-confirm'])) {
+
+    date_default_timezone_set('Asia/Jakarta');
+
+    $pending = $_SESSION['pending_set'] ?? [];
+    $newQty  = $_POST['new_qty'] ?? [];
+
+    if (empty($pending)) {
+        $_SESSION['red_notif'] = "Data konfirmasi tidak ditemukan.";
+        header("Location: input-set.php");
+        exit();
+    }
+
+    mysqli_begin_transaction($conn);
+
+    try {
+
+        $stmtCheck = mysqli_prepare($conn, "
+            SELECT id_transac
+            FROM tbl_transac
+            WHERE id_transac = ?
+              AND ncvs = ?
+              AND area = ?
+              AND style_name = ?
+              AND category = ?
+              AND size = ?
+              AND qty = ?
+              AND status_set = 'SET'
+            LIMIT 1
+        ");
+
+        $stmtUpdate = mysqli_prepare($conn, "
+            UPDATE tbl_transac
+            SET qty = ?, updated_by = ?, last_update = ?
+            WHERE id_transac = ?
+        ");
+
+        $stmtInsert = mysqli_prepare($conn, "
+            INSERT INTO tbl_transac
+            (ncvs, style_name, category, status_set, size, qty,
+             area, updated_by, status_transac, last_update)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ");
+
+        foreach ($pending as $i => $row) {
+
+            if (!empty($row['id'])) {
+
+                // Validasi Qty baru
+                $qtyBaru = trim((string)($newQty[$i] ?? ''));
+
+                if ($qtyBaru === '' || !is_numeric($qtyBaru) || (float)$qtyBaru <= 0) {
+                    throw new Exception("Qty baru tidak valid.");
+                }
+
+                // Pastikan record lama belum berubah
+                $id = (string)$row['id'];
+
+                mysqli_stmt_bind_param(
+                    $stmtCheck,
+                    "sssssss",
+                    $id,
+                    $row['ncvs'],
+                    $row['area'],
+                    $row['style_name'],
+                    $row['category'],
+                    $row['size'],
+                    $row['qty']
+                );
+
+                mysqli_stmt_execute($stmtCheck);
+                $checkResult = mysqli_stmt_get_result($stmtCheck);
+
+                if (!mysqli_fetch_assoc($checkResult)) {
+                    throw new Exception("Data duplikat sudah berubah. Silakan ulangi input.");
+                }
+
+                // Update Qty data lama
+                $updatedBy = $_SESSION['username'] ?? '';
+                $lastUpdate = date('Y-m-d H:i:s');
+
+                mysqli_stmt_bind_param(
+                    $stmtUpdate,
+                    "ssss",
+                    $qtyBaru,
+                    $updatedBy,
+                    $lastUpdate,
+                    $id
+                );
+
+                if (!mysqli_stmt_execute($stmtUpdate)) {
+                    throw new Exception(mysqli_stmt_error($stmtUpdate));
+                }
+
+            } else {
+
+                // Insert data yang bukan duplikat
+                mysqli_stmt_bind_param(
+                    $stmtInsert,
+                    "ssssssssss",
+                    $row['ncvs'],
+                    $row['style_name'],
+                    $row['category'],
+                    $row['status_set'],
+                    $row['size'],
+                    $row['qty'],
+                    $row['area'],
+                    $row['updated_by'],
+                    $row['status_transac'],
+                    $row['last_update']
+                );
+
+                if (!mysqli_stmt_execute($stmtInsert)) {
+                    throw new Exception(mysqli_stmt_error($stmtInsert));
+                }
+            }
+        }
+
+        mysqli_stmt_close($stmtCheck);
+        mysqli_stmt_close($stmtUpdate);
+        mysqli_stmt_close($stmtInsert);
+
+        mysqli_commit($conn);
+
+        unset($_SESSION['pending_set']);
+
+        $_SESSION['green_notif'] = "Konfirmasi berhasil. Data SET berhasil diproses.";
+
+    } catch (Exception $e) {
+
+        mysqli_rollback($conn);
+
+        $_SESSION['red_notif'] = $e->getMessage();
+    }
+
+    header("Location: input-set.php");
+    exit();
+}
+
+// Handle Cancel
+if (isset($_POST['Set-cancel'])) {
+
+    unset($_SESSION['pending_set']);
+
+    $_SESSION['red_notif'] = "Input data SET dibatalkan.";
 
     header("Location: input-set.php");
     exit();
@@ -221,62 +493,263 @@ if (isset($_POST['delete-set'])) {
 
 
 // SUBMIT NON-SET
+// ==========================================
+// NON SET - CEK DUPLIKASI DAN SIMPAN DATA
+// ==========================================
 if (isset($_POST['NonSet-submit'])) {
 
     date_default_timezone_set('Asia/Jakarta');
 
-    $updated_by     = mysqli_real_escape_string($conn, $_POST['updated_by']); // simpan ke "updated_by"
-    $ncvs           = mysqli_real_escape_string($conn, $_POST['ncvs']);
-    $style_name     = mysqli_real_escape_string($conn, $_POST['style_name']);
-    $area           = mysqli_real_escape_string($conn, $_POST['area']);
-    $category       = mysqli_real_escape_string($conn, $_POST['category']);
-    $status_set     = mysqli_real_escape_string($conn, $_POST['status_set']);
-    $status_transac = mysqli_real_escape_string($conn, $_POST['status_transac']);
+    $updated_by     = $_SESSION['username'] ?? '';
+    $ncvs           = $_SESSION['name_ncvs'] ?? '';
+    $style_name     = trim($_POST['style_name'] ?? '');
+    $area           = trim($_POST['area'] ?? '');
+    $category       = trim($_POST['category'] ?? '');
+    $status_set     = 'NON-SET';
+    $status_transac = 'For_Validation';
     $last_update    = date('Y-m-d H:i:s');
 
-    $sizes = $_POST['size'];
-
     // VALIDASI WAJIB
-    if (empty($area) || empty($style_name) || empty($category)) {
+    if ($area == '' || $style_name == '' || $category == '') {
         $_SESSION['red_notif'] = "Area, Style & Kategori wajib dipilih!";
         header("Location: input-non-set.php");
         exit();
     }
 
+    $sizes = $_POST['size'] ?? [];
+
+    $pending = [];
     $adaData = false;
 
     foreach ($sizes as $size_code => $qty) {
 
         $qty = trim($qty);
 
-        if ($qty !== "" && is_numeric($qty) && $qty > 0) {
+        if ($qty === '' || !is_numeric($qty) || $qty <= 0) {
+            continue;
+        }
 
-            $adaData = true;
+        $adaData = true;
 
-            $size_code = mysqli_real_escape_string($conn, $size_code);
-            $qty       = mysqli_real_escape_string($conn, $qty);
+        // CEK DATA DENGAN 6 KRITERIA SAMA PERSIS
+        $stmt = mysqli_prepare($conn, "
+            SELECT id_transac
+            FROM tbl_transac
+            WHERE ncvs = ?
+              AND area = ?
+              AND style_name = ?
+              AND category = ?
+              AND size = ?
+              AND qty = ?
+            LIMIT 1
+        ");
 
-            $insert = mysqli_query($conn, "
-                INSERT INTO tbl_transac
-                (ncvs, style_name, category, status_set, size, qty, area, updated_by, status_transac, last_update)
-                VALUES
-                ('$ncvs', '$style_name', '$category', '$status_set', '$size_code', '$qty', '$area', '$updated_by', '$status_transac', '$last_update')
-            ");
+        mysqli_stmt_bind_param(
+            $stmt,
+            "ssssss",
+            $ncvs,
+            $area,
+            $style_name,
+            $category,
+            $size_code,
+            $qty
+        );
 
-            if (!$insert) {
-                echo "Error SQL: " . mysqli_error($conn);
-                exit();
-            }
+        mysqli_stmt_execute($stmt);
+        $result = mysqli_stmt_get_result($stmt);
+
+        $duplicate_id = null;
+
+        if ($duplicate = mysqli_fetch_assoc($result)) {
+            $duplicate_id = $duplicate['id_transac'];
+        }
+
+        mysqli_stmt_close($stmt);
+
+        $pending[] = [
+            'id'           => $duplicate_id,
+            'ncvs'         => $ncvs,
+            'area'         => $area,
+            'style_name'   => $style_name,
+            'category'     => $category,
+            'size'         => $size_code,
+            'qty'          => $qty,
+            'updated_by'   => $updated_by,
+            'status_set'   => $status_set,
+            'status_transac' => $status_transac
+        ];
+    }
+
+    if (!$adaData) {
+        $_SESSION['red_notif'] = "Tidak ada Qty yang diinput!";
+        header("Location: input-non-set.php");
+        exit();
+    }
+
+    // CEK APAKAH ADA DUPLIKASI
+    $adaDuplicate = false;
+
+    foreach ($pending as $row) {
+        if ($row['id'] !== null) {
+            $adaDuplicate = true;
+            break;
         }
     }
 
-    // NOTIF
-    $_SESSION['green_notif'] = 
-        $adaData ? "Data berhasil disimpan." : "Tidak ada qty yang diinput.";
+    if ($adaDuplicate) {
+
+        // SIMPAN SEMENTARA KE SESSION
+        $_SESSION['pending_nonset'] = $pending;
+
+        header("Location: input-non-set.php");
+        exit();
+    }
+
+    // JIKA TIDAK ADA DUPLIKASI, LANGSUNG INSERT
+    foreach ($pending as $row) {
+
+        $stmt = mysqli_prepare($conn, "
+            INSERT INTO tbl_transac
+            (ncvs, style_name, category, status_set, size, qty,
+             area, updated_by, status_transac, last_update)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ");
+
+        mysqli_stmt_bind_param(
+            $stmt,
+            "ssssssssss",
+            $row['ncvs'],
+            $row['style_name'],
+            $row['category'],
+            $row['status_set'],
+            $row['size'],
+            $row['qty'],
+            $row['area'],
+            $row['updated_by'],
+            $row['status_transac'],
+            $last_update
+        );
+
+        mysqli_stmt_execute($stmt);
+        mysqli_stmt_close($stmt);
+    }
+
+    $_SESSION['green_notif'] = "Data berhasil disimpan.";
 
     header("Location: input-non-set.php");
     exit();
 }
+
+// ==========================================
+// NON SET - KONFIRMASI UPDATE QTY
+// ==========================================
+if (isset($_POST['NonSet-confirm'])) {
+
+    date_default_timezone_set('Asia/Jakarta');
+
+    $pending = $_SESSION['pending_nonset'] ?? [];
+
+    if (empty($pending)) {
+        $_SESSION['red_notif'] = "Data konfirmasi tidak ditemukan!";
+        header("Location: input-non-set.php");
+        exit();
+    }
+
+    $last_update = date('Y-m-d H:i:s');
+    $success = true;
+
+    foreach ($pending as $i => $row) {
+
+        if ($row['id'] !== null) {
+
+            // UPDATE QTY DATA LAMA
+            $new_qty = trim($_POST['new_qty'][$i] ?? '');
+
+            if (!is_numeric($new_qty) || $new_qty <= 0) {
+                $success = false;
+                break;
+            }
+
+            $stmt = mysqli_prepare($conn, "
+                UPDATE tbl_transac
+                SET qty = ?,
+                    updated_by = ?,
+                    last_update = ?
+                WHERE id_transac = ?
+            ");
+
+            mysqli_stmt_bind_param(
+                $stmt,
+                "sssi",
+                $new_qty,
+                $row['updated_by'],
+                $last_update,
+                $row['id']
+            );
+
+        } else {
+
+            // INSERT SIZE YANG BELUM ADA DUPLIKAT
+            $stmt = mysqli_prepare($conn, "
+                INSERT INTO tbl_transac
+                (ncvs, style_name, category, status_set, size, qty,
+                 area, updated_by, status_transac, last_update)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+
+            mysqli_stmt_bind_param(
+                $stmt,
+                "ssssssssss",
+                $row['ncvs'],
+                $row['style_name'],
+                $row['category'],
+                $row['status_set'],
+                $row['size'],
+                $row['qty'],
+                $row['area'],
+                $row['updated_by'],
+                $row['status_transac'],
+                $last_update
+            );
+        }
+
+        if (!mysqli_stmt_execute($stmt)) {
+            $success = false;
+            mysqli_stmt_close($stmt);
+            break;
+        }
+
+        mysqli_stmt_close($stmt);
+    }
+
+    if ($success) {
+        unset($_SESSION['pending_nonset']);
+        $_SESSION['green_notif'] =
+            "Data berhasil diproses. Qty duplikat berhasil diperbarui.";
+    } else {
+        $_SESSION['red_notif'] =
+            "Proses gagal. Periksa kembali Qty dan koneksi database.";
+    }
+
+    header("Location: input-non-set.php");
+    exit();
+}
+
+
+// ==========================================
+// NON SET - BATAL KONFIRMASI
+// ==========================================
+if (isset($_POST['NonSet-cancel'])) {
+
+    unset($_SESSION['pending_nonset']);
+
+    $_SESSION['red_notif'] = "Proses input dibatalkan.";
+
+    header("Location: input-non-set.php");
+    exit();
+}
+
+
 
 // Update data NON-SET
 if (isset($_POST['update-nonset'])) {
@@ -682,10 +1155,10 @@ if (isset($_POST['upload-data-sm'])) {
         exit;
     }
 
-    $updated_by     = mysqli_real_escape_string($conn, $_POST['updated_by']);
+    $updated_by = mysqli_real_escape_string($conn, $_POST['updated_by']);
     $status_transac = mysqli_real_escape_string($conn, $_POST['status_transac']);
-
     $filename = $_FILES['file_csv']['tmp_name'];
+
     if (!file_exists($filename)) {
         $_SESSION['red_notif'] = "File tidak ditemukan.";
         header("Location: input-sm.php");
@@ -693,17 +1166,15 @@ if (isset($_POST['upload-data-sm'])) {
     }
 
     // ================================
-    // BACA CSV
+    // BACA CSV & GROUPING (SUM QTY)
     // ================================
     $file = fopen($filename, "r");
 
     // Lewati header
     fgetcsv($file);
 
-    $seen     = []; // deteksi duplikat dalam file
-    $fileRows = [];
-    $fileDup  = 0;
-    $fileOk   = 0;
+    $groupedRows = []; // Menyimpan data yang sudah digabung & di-SUM
+    $fileMerged = 0;   // Menghitung jumlah baris yang digabung/dijumlahkan
 
     while (($row = fgetcsv($file)) !== false) {
 
@@ -717,8 +1188,8 @@ if (isset($_POST['upload-data-sm'])) {
         $ncvs     = trim($row[0]);
         $style    = trim($row[1]);
         $size     = trim($row[2]);
-        $qty      = trim($row[3]); // QTY STRING
-        $category = trim($row[4]); // CATEGORY langsung pakai file
+        $qty      = (int) trim($row[3]); // Ubah ke integer/float agar bisa dijumlahkan
+        $category = trim($row[4]);
         $material = trim($row[5]);
         $area     = trim($row[6]);
 
@@ -730,21 +1201,25 @@ if (isset($_POST['upload-data-sm'])) {
             $size = str_pad($size, 3, "0", STR_PAD_LEFT);
         }
 
-        // KEY unik untuk deteksi duplikat dalam file
-        $key = "$ncvs|$style|$size|$category|$material|$area|$qty";
+        // KEY unik TANPA $qty (agar baris dengan ncvs, style, dll yang sama bisa di-SUM)
+        $key = "$ncvs|$style|$size|$category|$material|$area";
 
-        if (isset($seen[$key])) {
-            $fileDup++;
-            continue;
+        if (isset($groupedRows[$key])) {
+            // Jika kombinasi sudah ada, jumlahkan QTY-nya
+            $groupedRows[$key]['qty'] += $qty;
+            $fileMerged++;
+        } else {
+            // Jika belum ada, buat entri baru
+            $groupedRows[$key] = [
+                'ncvs'     => $ncvs,
+                'style'    => $style,
+                'size'     => $size,
+                'qty'      => $qty,
+                'category' => $category,
+                'material' => $material,
+                'area'     => $area
+            ];
         }
-
-        $seen[$key] = 1;
-
-        $fileRows[] = [
-            $ncvs, $style, $size, $qty, $category, $material, $area
-        ];
-
-        $fileOk++;
     }
 
     fclose($file);
@@ -753,34 +1228,37 @@ if (isset($_POST['upload-data-sm'])) {
     // PREPARED STATEMENTS
     // ================================
     $checkSql = "
-        SELECT id_transac FROM tbl_transac
-        WHERE ncvs=? AND style_name=? AND size=? 
-          AND category=? AND status_set=? AND area=? 
-          AND qty=? AND status_transac=?
+        SELECT id_transac FROM tbl_transac 
+        WHERE ncvs=? AND style_name=? AND size=? AND category=? AND status_set=? AND area=? AND qty=? AND status_transac=?
     ";
     $checkStmt = mysqli_prepare($conn, $checkSql);
 
     $insertSql = "
-        INSERT INTO tbl_transac
-        (ncvs, style_name, size, qty, category, status_set, area, updated_by, status_transac)
+        INSERT INTO tbl_transac (ncvs, style_name, size, qty, category, status_set, area, updated_by, status_transac)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     ";
     $insertStmt = mysqli_prepare($conn, $insertSql);
 
     $inserted = 0;
-    $dbDup    = 0;
+    $dbDup = 0;
 
     // ================================
     // PROSES DATA
     // ================================
-    foreach ($fileRows as $r) {
+    foreach ($groupedRows as $r) {
 
-        list($ncvs, $style, $size, $qty, $category, $material, $area) = $r;
+        $ncvs     = $r['ncvs'];
+        $style    = $r['style'];
+        $size     = $r['size'];
+        $qty      = (string) $r['qty']; // Kembalikan ke string sesuai binding parameter
+        $category = $r['category'];
+        $material = $r['material'];
+        $area     = $r['area'];
 
         // === CEK APAKAH SUDAH ADA DI DATABASE ===
         mysqli_stmt_bind_param(
             $checkStmt,
-            "ssssssss", // semua string
+            "ssssssss",
             $ncvs, $style, $size, $category, $material, $area, $qty, $status_transac
         );
         mysqli_stmt_execute($checkStmt);
@@ -794,13 +1272,10 @@ if (isset($_POST['upload-data-sm'])) {
         // === INSERT DATA BARU ===
         mysqli_stmt_bind_param(
             $insertStmt,
-            "sssssssss", // semua string!
-            $ncvs, $style, $size, $qty,
-            $category, $material, $area,
-            $updated_by, $status_transac
+            "sssssssss",
+            $ncvs, $style, $size, $qty, $category, $material, $area, $updated_by, $status_transac
         );
         mysqli_stmt_execute($insertStmt);
-
         $inserted++;
     }
 
@@ -808,19 +1283,19 @@ if (isset($_POST['upload-data-sm'])) {
     // NOTIF
     // ================================
     if ($inserted > 0) {
-        $_SESSION['green_notif'] =
-        "Upload selesai.<br>
-         Data baru masuk: <b>$inserted</b><br>
-         Duplikat dalam file: <b>$fileDup</b><br>
-         Duplikat database: <b>$dbDup</b>";
+        $_SESSION['green_notif'] = "Upload selesai.<br>
+        Data baru masuk: <b>$inserted</b><br>
+        Baris digabung (SUM): <b>$fileMerged</b><br>
+        Duplikat database: <b>$dbDup</b>";
     } else {
-        $_SESSION['red_notif'] =
-        "Tidak ada data baru yang masuk.<br>
-         Duplikat dalam file: <b>$fileDup</b><br>
-         Duplikat database: <b>$dbDup</b>";
+        $_SESSION['red_notif'] = "Tidak ada data baru yang masuk.<br>
+        Baris digabung (SUM): <b>$fileMerged</b><br>
+        Duplikat database: <b>$dbDup</b>";
     }
 
     header("Location: input-sm.php");
     exit;
 }
+
+
 ?>
