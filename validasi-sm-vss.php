@@ -665,6 +665,478 @@ mysqli_stmt_close($stmtFilters);
             line-height: 26px !important;
         }
 
+
+
+        /* =====================================================
+           VSS UI REFRESH — hanya styling, proses PHP tetap sama
+           ===================================================== */
+        :root {
+            --vss-primary: #2563eb;
+            --vss-primary-dark: #1d4ed8;
+            --vss-ink: #1e293b;
+            --vss-muted: #64748b;
+            --vss-border: #e2e8f0;
+            --vss-surface: #ffffff;
+            --vss-page: #f4f7fb;
+            --vss-soft: #f8fafc;
+            --vss-radius: 12px;
+        }
+
+        body {
+            background: var(--vss-page);
+            color: var(--vss-ink);
+            font-family: "Source Sans Pro", "Segoe UI", sans-serif;
+        }
+
+        .content-wrapper {
+            background: var(--vss-page);
+        }
+
+        .content-header {
+            padding: 22px 1rem 14px;
+        }
+
+        .content-header h1 {
+            color: var(--vss-ink);
+            font-size: 1.65rem;
+            font-weight: 700;
+            letter-spacing: -.3px;
+        }
+
+        .breadcrumb {
+            background: transparent;
+            padding: 8px 0;
+            font-size: .9rem;
+        }
+
+        .content {
+            padding-bottom: 24px;
+        }
+
+        .content .container-fluid {
+            padding-left: 18px;
+            padding-right: 18px;
+        }
+
+        .card.card-primary {
+            border: 1px solid var(--vss-border);
+            border-top: 0;
+            border-radius: var(--vss-radius);
+            box-shadow: 0 5px 22px rgba(15, 23, 42, .055);
+            overflow: hidden;
+        }
+
+        .card.card-primary > .card-header {
+            display: flex;
+            align-items: center;
+            min-height: 58px;
+            padding: 15px 22px;
+            border: 0;
+            background: linear-gradient(110deg, #2563eb, #3478ed);
+        }
+
+        .card.card-primary > .card-header .card-title {
+            margin: 0;
+            color: #fff;
+            font-size: 1.08rem;
+            font-weight: 600;
+        }
+
+        .card.card-primary > .card-body {
+            padding: 24px;
+        }
+
+        .card-body > p.text-muted {
+            margin-bottom: 22px;
+            color: var(--vss-muted) !important;
+            font-size: .96rem;
+            line-height: 1.55;
+        }
+
+        label {
+            margin-bottom: 7px;
+            color: #334155;
+            font-size: .9rem;
+            font-weight: 600 !important;
+        }
+
+        .form-control,
+        .custom-select {
+            min-height: 40px;
+            border: 1px solid #d8e0ea;
+            border-radius: 7px;
+            color: #334155;
+            box-shadow: none;
+            transition: border-color .18s ease, box-shadow .18s ease;
+        }
+
+        .form-control:focus,
+        .custom-select:focus {
+            border-color: #80a9fa;
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, .11);
+        }
+
+        .vss-filter {
+            min-width: 210px;
+        }
+
+        .select2-container--bootstrap4 .select2-selection {
+            border-color: #d8e0ea;
+            border-radius: 7px;
+        }
+
+        .select2-container--bootstrap4.select2-container--focus .select2-selection {
+            border-color: #80a9fa;
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, .11);
+        }
+
+        .btn {
+            border-radius: 7px;
+            font-weight: 600;
+            transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease;
+        }
+
+        .btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 10px rgba(15, 23, 42, .12);
+        }
+
+        .btn-primary {
+            background: var(--vss-primary);
+            border-color: var(--vss-primary);
+        }
+
+        .btn-primary:hover,
+        .btn-primary:focus {
+            background: var(--vss-primary-dark);
+            border-color: var(--vss-primary-dark);
+        }
+
+        #resetVssFilter {
+            min-height: 38px;
+            padding-left: 14px;
+            padding-right: 14px;
+        }
+
+        #modalTambahData .modal-content {
+            border: 0;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 18px 50px rgba(15, 23, 42, .2);
+        }
+
+        #modalTambahData .modal-header {
+            padding: 17px 20px;
+            border: 0;
+        }
+
+        #modalTambahData .modal-body {
+            padding: 22px;
+        }
+
+        #modalTambahData .modal-footer {
+            padding: 14px 22px;
+            border-top: 1px solid var(--vss-border);
+            background: var(--vss-soft);
+        }
+
+        #modalTambahData .alert-info {
+            border: 1px solid #bfdbfe;
+            border-radius: 8px;
+            background: #eff6ff;
+            color: #1e40af;
+        }
+
+        .table-responsive {
+            width: 100%;
+            overflow-x: auto;
+            border: 1px solid var(--vss-border);
+            border-radius: 9px;
+            background: var(--vss-surface);
+        }
+
+        #vssTable {
+            width: 100% !important;
+            min-width: 1120px;
+            margin-bottom: 0;
+            border: 0;
+            border-collapse: separate;
+            border-spacing: 0;
+            table-layout: auto;
+        }
+
+        #vssTable thead th {
+            padding: 13px 10px;
+            border-top: 0;
+            border-bottom: 1px solid #dce4ef;
+            background: #f1f5f9;
+            color: #334155;
+            font-size: .87rem;
+            font-weight: 700;
+            vertical-align: middle;
+        }
+
+        #vssTable tbody td {
+            padding: 7px 8px;
+            border-top: 1px solid #edf1f6;
+            vertical-align: middle;
+            background: #fff;
+        }
+
+        #vssTable tbody tr:hover td {
+            background: #f8fbff;
+        }
+
+        #vssTable tbody tr:nth-child(even) td {
+            background: #fcfdff;
+        }
+
+        #vssTable tbody tr:nth-child(even):hover td {
+            background: #f5f9ff;
+        }
+
+        #vssTable th,
+        #vssTable td {
+            white-space: nowrap;
+        }
+
+        #vssTable input,
+        #vssTable select {
+            display: block;
+            width: 100%;
+            min-width: 0;
+            height: 36px;
+            padding: 6px 9px;
+            border: 1px solid #dbe2ea;
+            border-radius: 6px;
+            font-size: 13px;
+        }
+
+        #vssTable input:focus,
+        #vssTable select:focus {
+            border-color: #80a9fa;
+            outline: 0;
+            box-shadow: 0 0 0 2px rgba(37, 99, 235, .1);
+        }
+
+        #vssTable .readonly-field {
+            background: #f1f5f9;
+            color: #64748b;
+            cursor: default;
+        }
+
+        #vssTable .style-field {
+            min-width: 155px;
+        }
+
+        #vssTable .qty-field {
+            min-width: 82px;
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+        }
+
+        #vssTable .action-buttons {
+            display: flex;
+            justify-content: center;
+            gap: 6px;
+        }
+
+        #vssTable .action-buttons .btn {
+            width: 34px;
+            height: 34px;
+            padding: 5px;
+            border-radius: 6px;
+        }
+
+        #vssTable tfoot th {
+            padding: 13px 10px;
+            border-top: 2px solid #dbe5f1;
+            background: #eff6ff;
+            color: #1e40af;
+            font-weight: 700;
+        }
+
+        #vssTable_wrapper {
+            width: 100%;
+            padding-top: 4px;
+        }
+
+        #vssTable_wrapper .dataTables_scrollHeadInner,
+        #vssTable_wrapper .dataTables_scrollHeadInner table,
+        #vssTable_wrapper .dataTables_scrollBody table {
+            width: 100% !important;
+        }
+
+        #vssTable_wrapper .dataTables_scrollBody {
+            overflow-x: auto !important;
+        }
+
+        .dataTables_wrapper .dataTables_filter {
+            margin: 0 0 12px;
+            text-align: right;
+        }
+
+        .dataTables_wrapper .dataTables_filter label {
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            margin: 0;
+            color: #475569;
+            font-weight: 600 !important;
+        }
+
+        .dataTables_wrapper .dataTables_filter input {
+            width: 220px;
+            height: 38px;
+            margin-left: 0;
+            border: 1px solid #d8e0ea;
+            border-radius: 7px;
+            padding: 6px 10px;
+            outline: none;
+        }
+
+        .dataTables_wrapper .dataTables_filter input:focus {
+            border-color: #80a9fa;
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, .11);
+        }
+
+        .dataTables_wrapper .dataTables_info {
+            padding-top: 14px;
+            color: var(--vss-muted);
+            font-size: .88rem;
+        }
+
+        .dataTables_wrapper .dataTables_paginate {
+            padding-top: 10px;
+        }
+
+        .dataTables_wrapper .page-item .page-link {
+            margin-left: 3px;
+            border: 1px solid var(--vss-border);
+            border-radius: 6px !important;
+            color: #475569;
+        }
+
+        .dataTables_wrapper .page-item.active .page-link {
+            border-color: var(--vss-primary);
+            background: var(--vss-primary);
+            color: #fff;
+        }
+
+        .main-footer {
+            border-top: 1px solid var(--vss-border);
+            background: #fff;
+            color: var(--vss-muted);
+        }
+
+        /* Filter toolbar: Select2 dan tombol sejajar konsisten */
+        #vssFilterToolbar {
+            row-gap: 4px;
+            margin-top: 2px;
+        }
+
+        #vssFilterToolbar label {
+            display: block;
+            margin-bottom: 8px;
+        }
+
+        #vssFilterToolbar .select2-container {
+            display: block;
+            width: 100% !important;
+        }
+
+        #vssFilterToolbar .select2-container--bootstrap4 .select2-selection--single {
+            display: flex;
+            align-items: center;
+            height: 42px;
+            min-height: 42px;
+            padding: 0 34px 0 12px;
+            border: 1px solid #d8e0ea;
+            border-radius: 7px;
+            background: #fff;
+        }
+
+        #vssFilterToolbar .select2-container--bootstrap4 .select2-selection__rendered {
+            display: block;
+            width: 100%;
+            padding: 0;
+            overflow: hidden;
+            color: #475569;
+            line-height: 40px !important;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        #vssFilterToolbar .select2-container--bootstrap4 .select2-selection__arrow {
+            top: 3px;
+            right: 7px;
+            height: 36px !important;
+        }
+
+        #vssFilterToolbar .btn {
+            min-height: 42px;
+            padding: 8px 14px;
+        }
+
+        @media (max-width: 767.98px) {
+            .content-header {
+                padding: 17px 12px 10px;
+            }
+
+            .content-header h1 {
+                font-size: 1.35rem;
+            }
+
+            .content .container-fluid {
+                padding-left: 10px;
+                padding-right: 10px;
+            }
+
+            .card.card-primary > .card-body {
+                padding: 16px 12px;
+            }
+
+            .card.card-primary > .card-header {
+                padding: 13px 15px;
+            }
+
+            .vss-filter {
+                min-width: 100%;
+            }
+
+            #resetVssFilter {
+                width: 100%;
+            }
+
+            .dataTables_wrapper .dataTables_filter {
+                text-align: left;
+            }
+
+            .dataTables_wrapper .dataTables_filter label {
+                display: flex;
+                align-items: flex-start;
+                flex-direction: column;
+                gap: 5px;
+                width: 100%;
+            }
+
+            .dataTables_wrapper .dataTables_filter input {
+                width: 100%;
+                margin: 0;
+            }
+
+            .dataTables_wrapper .dataTables_info,
+            .dataTables_wrapper .dataTables_paginate {
+                float: none !important;
+                text-align: left;
+            }
+
+            .dataTables_wrapper .dataTables_paginate {
+                margin-top: 8px;
+                white-space: normal;
+            }
+        }
+
     </style>
 
 </head>
@@ -776,9 +1248,9 @@ mysqli_stmt_close($stmtFilters);
                         <!-- ================================= -->
                         <!-- FILTER -->
                         <!-- ================================= -->
-                        <div class="row mb-3">
+                        <div class="row mb-3 align-items-end" id="vssFilterToolbar">
 
-                            <div class="col-md-3 col-sm-6 mb-2">
+                            <div class="col-lg-3 col-md-4 col-sm-6 mb-3 mb-md-2">
 
                                 <label for="filterStyle">
                                     Filter Style
@@ -801,7 +1273,7 @@ mysqli_stmt_close($stmtFilters);
 
                             </div>
 
-                            <div class="col-md-3 col-sm-6 mb-2">
+                            <div class="col-lg-3 col-md-4 col-sm-6 mb-3 mb-md-2">
 
                                 <label for="filterSize">
                                     Filter Size
@@ -824,7 +1296,7 @@ mysqli_stmt_close($stmtFilters);
 
                             </div>
 
-                            <div class="col-md-2 col-sm-6 mb-2 d-flex align-items-end">
+                            <div class="col-lg-2 col-md-4 col-sm-6 mb-3 mb-md-2 d-flex align-items-end">
 
                                 <button type="button"
                                         id="resetVssFilter"
@@ -1441,12 +1913,28 @@ $(function () {
     });
 
     // =========================================
-    // UPDATE TOTAL QTY SAAT QTY DIUBAH
+    // UPDATE TOTAL QTY TANPA REDRAW DATATABLES
+    // Redraw setiap ketikan membuat input kehilangan fokus.
     // =========================================
+    function refreshVssTotalQty() {
+        var total = 0;
+
+        table.rows({ search: 'applied' }).nodes().each(function (row) {
+            var field = row.querySelector('input[name="qty"]');
+            var value = field ? parseFloat(field.value) : 0;
+
+            if (Number.isFinite(value)) {
+                total += value;
+            }
+        });
+
+        $('#vssTotalQty').text(total.toLocaleString('id-ID', {
+            maximumFractionDigits: 2
+        }));
+    }
+
     $('#vssTable').on('input', 'input[name="qty"]', function () {
-
-        table.draw(false);
-
+        refreshVssTotalQty();
     });
 
     // =========================================
