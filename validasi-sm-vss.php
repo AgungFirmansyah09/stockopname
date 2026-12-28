@@ -1660,9 +1660,11 @@ mysqli_stmt_close($stmtFilters);
 
                                                 <input form="<?= e($formId) ?>"
                                                        class="form-control form-control-sm qty-field"
-                                                       type="number"
-                                                       min="0"
-                                                       step="any"
+                                                       type="text"
+                                                       inputmode="decimal"
+                                                       pattern="[0-9]*[.,]?[0-9]*"
+                                                       autocomplete="off"
+                                                       enterkeyhint="done"
                                                        name="qty"
                                                        value="<?= e($row['qty']) ?>"
                                                        required>
@@ -1941,16 +1943,15 @@ $(function () {
     // ADJUST TABLE
     // =========================================
     function adjustVssTable() {
-
+        // Jangan redraw DataTables ketika viewport berubah.
+        // Di Android, keyboard virtual memicu event resize; redraw dapat
+        // menghilangkan fokus input Qty dan menutup keyboard.
         window.setTimeout(function () {
-
-            table.columns.adjust().draw(false);
-
+            table.columns.adjust();
         }, 250);
-
     }
 
-    $(window).on('resize', adjustVssTable);
+    $(window).on('resize orientationchange', adjustVssTable);
 
     $(document).on(
         'collapsed.lte.pushmenu shown.lte.pushmenu',
