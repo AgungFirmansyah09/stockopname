@@ -1158,6 +1158,345 @@ mysqli_stmt_close($stmtFilters);
             }
         }
 
+    
+        /* =========================================
+           MODAL TAMBAH DATA — MODERN UI
+           Styling only; no changes to PHP logic.
+        ========================================= */
+        #modalTambahData .modal-dialog {
+            max-width: 680px;
+        }
+
+        #modalTambahData .modal-content {
+            border: none;
+            border-radius: 14px;
+            overflow: visible;
+            box-shadow: 0 20px 60px rgba(15, 23, 42, .20);
+        }
+
+        #modalTambahData .modal-header {
+            padding: 20px 24px;
+            background: linear-gradient(120deg, #2563eb, #3b82f6);
+            border: none;
+            border-radius: 14px 14px 0 0;
+        }
+
+        #modalTambahData .modal-title {
+            color: #fff;
+            font-size: 18px;
+            font-weight: 700;
+        }
+
+        #modalTambahData .modal-title small {
+            display: block;
+            margin-top: 4px;
+            font-size: 12px;
+            font-weight: 400;
+            opacity: .88;
+        }
+
+        #modalTambahData .modal-body {
+            padding: 25px 26px;
+            background: #fff;
+        }
+
+        #modalTambahData .form-section-title {
+            margin-bottom: 15px;
+            padding-bottom: 9px;
+            border-bottom: 1px solid #edf0f5;
+            color: #334155;
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        #modalTambahData .form-group {
+            margin-bottom: 19px;
+        }
+
+        #modalTambahData label {
+            display: block;
+            margin-bottom: 7px;
+            color: #475569;
+            font-size: 13px;
+            font-weight: 700 !important;
+        }
+
+        #modalTambahData .form-control {
+            height: 42px;
+            border: 1px solid #dbe2ea;
+            border-radius: 8px;
+            color: #334155;
+            font-size: 14px;
+            box-shadow: none;
+        }
+
+        #modalTambahData .form-control:focus {
+            border-color: #60a5fa;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, .10);
+        }
+
+        #modalTambahData .readonly-info {
+            background: #f1f5f9 !important;
+            color: #64748b !important;
+            font-weight: 600;
+        }
+
+        #modalTambahData .select2-container--bootstrap4 .select2-selection {
+            min-height: 42px;
+            border: 1px solid #dbe2ea;
+            border-radius: 8px;
+        }
+
+        #modalTambahData .select2-container--bootstrap4 .select2-selection--single {
+            height: 42px;
+            padding: 6px 10px;
+        }
+
+        #modalTambahData .select2-container--bootstrap4 .select2-selection__rendered {
+            line-height: 27px !important;
+            font-size: 14px;
+        }
+
+        #modalTambahData .select2-container--bootstrap4 .select2-selection__arrow {
+            height: 40px !important;
+        }
+
+        #modalTambahData .qty-wrapper {
+            position: relative;
+        }
+
+        #modalTambahData .qty-wrapper .qty-prefix {
+            position: absolute;
+            top: 10px;
+            left: 13px;
+            z-index: 2;
+            color: #64748b;
+            font-size: 14px;
+        }
+
+        #modalTambahData .qty-wrapper input {
+            height: 46px;
+            padding-left: 42px;
+            color: #1d4ed8;
+            font-size: 17px;
+            font-weight: 700;
+        }
+
+        #modalTambahData .auto-info {
+            padding: 14px 16px;
+            border: 1px solid #dbeafe;
+            border-radius: 9px;
+            background: #eff6ff;
+        }
+
+        #modalTambahData .auto-info-title {
+            margin-bottom: 10px;
+            color: #1e40af;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        #modalTambahData .auto-info-item {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 5px 0;
+            border-bottom: 1px solid #dbeafe;
+            color: #475569;
+            font-size: 12px;
+        }
+
+        #modalTambahData .auto-info-item:last-child {
+            border-bottom: none;
+        }
+
+        #modalTambahData .auto-info-item strong {
+            color: #1e40af;
+        }
+
+        #modalTambahData .modal-footer {
+            padding: 16px 24px;
+            border-top: 1px solid #edf0f5;
+            border-radius: 0 0 14px 14px;
+            background: #f8fafc;
+        }
+
+        #modalTambahData .modal-footer .btn {
+            min-width: 110px;
+            height: 40px;
+            font-size: 13px;
+        }
+
+        #modalTambahData .required-label {
+            color: #ef4444;
+        }
+
+        @media (max-width: 575.98px) {
+            #modalTambahData .modal-dialog {
+                margin: 10px;
+            }
+
+            #modalTambahData .modal-body {
+                padding: 19px 16px;
+            }
+
+            #modalTambahData .modal-header {
+                padding: 17px;
+            }
+
+            #modalTambahData .modal-footer {
+                padding: 13px 16px;
+            }
+
+            #modalTambahData .modal-footer .btn {
+                flex: 1;
+                min-width: 0;
+            }
+        }
+
+
+        /* Perbaikan posisi panah dropdown Style dan Size di modal tambah data */
+        #modalTambahData .select2-container--bootstrap4 .select2-selection--single {
+            position: relative;
+            padding-right: 34px;
+        }
+
+        #modalTambahData .select2-container--bootstrap4 .select2-selection--single .select2-selection__arrow {
+            position: absolute !important;
+            top: 0 !important;
+            right: 8px !important;
+            bottom: 0 !important;
+            width: 18px !important;
+            height: auto !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+        }
+
+        #modalTambahData .select2-container--bootstrap4 .select2-selection--single .select2-selection__arrow b {
+            position: static !important;
+            display: block !important;
+            margin: 0 !important;
+            border-color: #64748b transparent transparent transparent !important;
+            border-style: solid !important;
+            border-width: 5px 4px 0 4px !important;
+            transform: none !important;
+        }
+
+        /* Dropdown Style dan Size: nyaman untuk layar sentuh */
+        #modalTambahData .select2-container {
+            width: 100% !important;
+            min-width: 0 !important;
+        }
+
+        #modalTambahData .select2-container--bootstrap4 .select2-selection--single {
+            display: flex;
+            align-items: center;
+            min-height: 46px;
+            height: auto;
+            padding: 7px 38px 7px 12px;
+            touch-action: manipulation;
+        }
+
+        #modalTambahData .select2-container--bootstrap4 .select2-selection--single .select2-selection__rendered {
+            width: 100%;
+            padding-left: 0;
+            padding-right: 0;
+            line-height: 1.4 !important;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        #modalTambahData .select2-container--open {
+            z-index: 1065;
+        }
+
+        #modalTambahData .select2-dropdown {
+            z-index: 1066;
+            border: 1px solid #cbd5e1;
+            border-radius: 9px;
+            overflow: hidden;
+            box-shadow: 0 8px 24px rgba(15, 23, 42, .14);
+        }
+
+        #modalTambahData .select2-results__options {
+            max-height: min(38vh, 250px);
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior: contain;
+        }
+
+        #modalTambahData .select2-results__option {
+            min-height: 42px;
+            padding: 11px 13px;
+            line-height: 1.35;
+            font-size: 14px;
+        }
+
+        #modalTambahData .select2-search--dropdown {
+            padding: 8px;
+        }
+
+        #modalTambahData .select2-search--dropdown .select2-search__field {
+            width: 100%;
+            min-height: 42px;
+            padding: 8px 10px;
+            border: 1px solid #cbd5e1;
+            border-radius: 7px;
+            font-size: 16px; /* mencegah auto-zoom pada browser mobile */
+            outline: none;
+        }
+
+        #modalTambahData .select2-search--dropdown .select2-search__field:focus {
+            border-color: #60a5fa;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, .10);
+        }
+
+        @media (max-width: 575.98px) {
+            #modalTambahData .modal-dialog {
+                width: auto;
+                max-width: none;
+                margin: 8px;
+            }
+
+            #modalTambahData .modal-content {
+                border-radius: 12px;
+            }
+
+            #modalTambahData .modal-body {
+                max-height: calc(100dvh - 150px);
+                overflow-y: auto;
+                -webkit-overflow-scrolling: touch;
+                padding: 17px 14px;
+            }
+
+            #modalTambahData .select2-container--bootstrap4 .select2-selection--single {
+                min-height: 48px;
+                padding-left: 11px;
+            }
+
+            #modalTambahData .select2-results__options {
+                max-height: 34vh;
+            }
+
+            #modalTambahData .select2-results__option {
+                min-height: 46px;
+                padding: 13px 12px;
+                font-size: 15px;
+            }
+        }
+
+        @media (max-height: 500px) and (orientation: landscape) {
+            #modalTambahData .modal-body {
+                max-height: calc(100dvh - 125px);
+            }
+
+            #modalTambahData .select2-results__options {
+                max-height: 28vh;
+            }
+        }
+
     </style>
 
 </head>
@@ -1363,33 +1702,43 @@ mysqli_stmt_close($stmtFilters);
                              aria-labelledby="modalTambahDataLabel"
                              aria-hidden="true">
 
-                            <div class="modal-dialog" role="document">
+                            <div class="modal-dialog modal-dialog-centered modal-lg"
+                                 role="document">
 
                                 <div class="modal-content">
 
                                     <form method="POST"
                                           action="<?= e($_SERVER['PHP_SELF']) ?>">
 
-                                        <div class="modal-header bg-primary">
+                                        <!-- HEADER -->
+                                        <div class="modal-header">
 
-                                            <h5 class="modal-title"
-                                                id="modalTambahDataLabel">
+                                            <div>
+                                                <h5 class="modal-title"
+                                                    id="modalTambahDataLabel">
 
-                                                <i class="fas fa-plus-circle mr-1"></i>
-                                                Tambah Data VSS
+                                                    <i class="fas fa-plus-circle mr-2"></i>
+                                                    Tambah Data VSS
 
-                                            </h5>
+                                                    <small>
+                                                        Masukkan data baru untuk validasi Line Supermarket.
+                                                    </small>
+
+                                                </h5>
+                                            </div>
 
                                             <button type="button"
                                                     class="close"
-                                                    data-dismiss="modal">
+                                                    data-dismiss="modal"
+                                                    aria-label="Close">
 
-                                                <span>&times;</span>
+                                                <span aria-hidden="true">&times;</span>
 
                                             </button>
 
                                         </div>
 
+                                        <!-- BODY -->
                                         <div class="modal-body">
 
                                             <input type="hidden"
@@ -1400,31 +1749,46 @@ mysqli_stmt_close($stmtFilters);
                                                    name="action"
                                                    value="add">
 
-                                            <!-- NCVS -->
-                                            <div class="form-group">
+                                            <!-- INFORMASI USER -->
+                                            <div class="form-section-title">
 
-                                                <label>NCVS</label>
-
-                                                <input type="text"
-                                                       class="form-control"
-                                                       value="<?= e($ncvsLogin) ?>"
-                                                       readonly>
+                                                <i class="fas fa-user-circle mr-1 text-primary"></i>
+                                                Informasi Area
 
                                             </div>
 
-                                            <!-- AREA -->
-                                            <div class="form-group">
+                                            <div class="row">
 
-                                                <label>Area</label>
+                                                <div class="col-md-6">
+                                                    <div class="form-group">
+                                                        <label>NCVS</label>
+                                                        <input type="text"
+                                                               class="form-control readonly-info"
+                                                               value="<?= e($ncvsLogin) ?>"
+                                                               readonly>
+                                                    </div>
+                                                </div>
 
-                                                <input type="text"
-                                                       class="form-control"
-                                                       value="<?= e($areaLogin) ?>"
-                                                       readonly>
+                                                <div class="col-md-6">
+                                                    <div class="form-group">
+                                                        <label>Area</label>
+                                                        <input type="text"
+                                                               class="form-control readonly-info"
+                                                               value="<?= e($areaLogin) ?>"
+                                                               readonly>
+                                                    </div>
+                                                </div>
 
                                             </div>
 
-                                            <!-- STYLE -->
+                                            <!-- INPUT DATA -->
+                                            <div class="form-section-title mt-2">
+
+                                                <i class="fas fa-edit mr-1 text-primary"></i>
+                                                Detail Data
+
+                                            </div>
+
                                             <div class="form-group">
 
                                                 <label>
@@ -1440,100 +1804,107 @@ mysqli_stmt_close($stmtFilters);
                                                     <option value=""></option>
 
                                                     <?php foreach ($masterStyles as $masterStyle): ?>
-
                                                         <option value="<?= e($masterStyle) ?>">
-
                                                             <?= e($masterStyle) ?>
-
                                                         </option>
-
                                                     <?php endforeach; ?>
 
                                                 </select>
 
                                             </div>
 
-                                            <!-- SIZE -->
-                                            <div class="form-group">
+                                            <div class="row">
 
-                                                <label>
-                                                    Size
-                                                    <span class="required-label">*</span>
-                                                </label>
+                                                <div class="col-md-6">
+                                                    <div class="form-group">
 
-                                                <select name="size"
-                                                        class="form-control select2bs4"
-                                                        data-placeholder="Cari atau pilih Size"
-                                                        required>
+                                                        <label>
+                                                            Size
+                                                            <span class="required-label">*</span>
+                                                        </label>
 
-                                                    <option value=""></option>
+                                                        <select name="size"
+                                                                class="form-control select2bs4"
+                                                                data-placeholder="Pilih Size"
+                                                                required>
 
-                                                    <?php foreach ($sizes as $size): ?>
+                                                            <option value=""></option>
 
-                                                        <option value="<?= e($size) ?>">
+                                                            <?php foreach ($sizes as $size): ?>
+                                                                <option value="<?= e($size) ?>">
+                                                                    <?= e($size) ?>
+                                                                </option>
+                                                            <?php endforeach; ?>
 
-                                                            <?= e($size) ?>
+                                                        </select>
 
-                                                        </option>
+                                                    </div>
+                                                </div>
 
-                                                    <?php endforeach; ?>
+                                                <div class="col-md-6">
+                                                    <div class="form-group">
 
-                                                </select>
+                                                        <label>
+                                                            Quantity (Qty)
+                                                            <span class="required-label">*</span>
+                                                        </label>
+
+                                                        <div class="qty-wrapper">
+
+                                                            <span class="qty-prefix">
+                                                                <i class="fas fa-cubes"></i>
+                                                            </span>
+
+                                                            <input type="number"
+                                                                   name="qty"
+                                                                   class="form-control"
+                                                                   min="0"
+                                                                   step="any"
+                                                                   placeholder="Masukkan Qty"
+                                                                   required>
+
+                                                        </div>
+
+                                                    </div>
+                                                </div>
 
                                             </div>
 
-                                            <!-- QTY -->
-                                            <div class="form-group">
+                                            <!-- INFORMASI OTOMATIS -->
+                                            <div class="auto-info">
 
-                                                <label>
-                                                    Qty
-                                                    <span class="required-label">*</span>
-                                                </label>
+                                                <div class="auto-info-title">
+                                                    <i class="fas fa-info-circle mr-1"></i>
+                                                    INFORMASI OTOMATIS
+                                                </div>
 
-                                                <input type="number"
-                                                       name="qty"
-                                                       class="form-control"
-                                                       min="0"
-                                                       step="any"
-                                                       placeholder="Masukkan Qty"
-                                                       required>
+                                                <div class="auto-info-item">
+                                                    <span>Category</span>
+                                                    <strong>SA.UPR</strong>
+                                                </div>
 
-                                            </div>
+                                                <div class="auto-info-item">
+                                                    <span>Status Set</span>
+                                                    <strong>Non Set</strong>
+                                                </div>
 
-                                            <!-- DEFAULT -->
-                                            <div class="alert alert-info mb-0">
-
-                                                <small>
-
-                                                    <strong>Informasi otomatis:</strong>
-
-                                                    <br>
-
-                                                    Category:
-                                                    <b>SA.UPR</b>
-
-                                                    <br>
-
-                                                    Status Set:
-                                                    <b>Non Set</b>
-
-                                                    <br>
-
-                                                    Status Transaksi:
-                                                    <b>For_Validation</b>
-
-                                                </small>
+                                                <div class="auto-info-item">
+                                                    <span>Status Transaksi</span>
+                                                    <strong>For_Validation</strong>
+                                                </div>
 
                                             </div>
 
                                         </div>
 
+                                        <!-- FOOTER -->
                                         <div class="modal-footer">
 
                                             <button type="button"
                                                     class="btn btn-secondary"
                                                     data-dismiss="modal">
 
+                                                <i class="fas fa-times mr-1"></i>
                                                 Batal
 
                                             </button>
@@ -1744,16 +2115,26 @@ mysqli_stmt_close($stmtFilters);
 
                                 <tfoot>
 
-                                    <tr>
+                                    <tr class="bg-light">
+                                        <th colspan="7" class="text-right">
+                                            QTY BY FILTER
+                                            <small class="d-block text-muted font-weight-normal">
+                                                Qty dari baris yang lolos filter Style, Size, dan Search
+                                            </small>
+                                        </th>
+                                        <th id="vssFilteredQty">0</th>
+                                        <th></th>
+                                    </tr>
 
+                                    <tr>
                                         <th colspan="7" class="text-right">
                                             TOTAL QTY
+                                            <small class="d-block text-muted font-weight-normal">
+                                                Seluruh data tanpa filter
+                                            </small>
                                         </th>
-
                                         <th id="vssTotalQty">0</th>
-
                                         <th></th>
-
                                     </tr>
 
                                 </tfoot>
@@ -1812,8 +2193,32 @@ $(function () {
         width: '100%',
         placeholder: 'Cari atau pilih data',
         allowClear: true,
-        dropdownParent: $('#modalTambahData')
+        dropdownParent: $('#modalTambahData'),
+        closeOnSelect: true,
+        selectOnClose: false,
+        language: {
+            noResults: function () {
+                return 'Data tidak ditemukan';
+            },
+            searching: function () {
+                return 'Mencari...';
+            }
+        }
 
+    });
+
+    // Optimasi Select2 untuk Android/iOS: ukuran teks input pencarian 16px
+    // dan dropdown tetap dapat discroll dengan sentuhan.
+    $('#modalTambahData').on('select2:open', '.select2bs4', function () {
+        window.setTimeout(function () {
+            var searchField = document.querySelector(
+                '#modalTambahData .select2-container--open .select2-search__field'
+            );
+            if (searchField) {
+                searchField.setAttribute('autocomplete', 'off');
+                searchField.style.fontSize = '16px';
+            }
+        }, 0);
     });
 
     // =========================================
@@ -1833,7 +2238,8 @@ $(function () {
     // =========================================
     var table = $('#vssTable').DataTable({
 
-        scrollX: true,
+        // Scroll horizontal ditangani oleh .table-responsive agar footer tidak dikloning.
+        scrollX: false,
         autoWidth: false,
         responsive: false,
         lengthChange: false,
@@ -1852,35 +2258,40 @@ $(function () {
         ],
 
         // =====================================
-        // TOTAL QTY
+        // QTY BY FILTER + TOTAL QTY
         // =====================================
         footerCallback: function () {
-
             var api = this.api();
-            var total = 0;
+            var filteredQty = 0;
+            var totalQty = 0;
 
-            api.rows({
-                search: 'applied'
-            }).nodes().each(function (row) {
+            function parseQty(rowNode) {
+                if (!rowNode) return 0;
+                var field = rowNode.querySelector('input[name="qty"]');
+                if (!field) return 0;
+                var raw = String(field.value || '0').trim().replace(',', '.');
+                var value = parseFloat(raw);
+                return Number.isFinite(value) ? value : 0;
+            }
 
-                var field = row.querySelector('input[name="qty"]');
-
-                var value = field ? parseFloat(field.value) : 0;
-
-                if (Number.isFinite(value)) {
-                    total += value;
-                }
-
+            // Seluruh baris yang lolos filter/search, termasuk halaman lain.
+            api.rows({ search: 'applied', page: 'all' }).every(function () {
+                filteredQty += parseQty(this.node());
             });
 
-            $('#vssTotalQty').text(
+            // Seluruh data tanpa filter dan tanpa batas pagination.
+            api.rows({ search: 'none', page: 'all' }).every(function () {
+                totalQty += parseQty(this.node());
+            });
 
-                total.toLocaleString('id-ID', {
-                    maximumFractionDigits: 2
-                })
-
-            );
-
+            // Update footer milik tabel ini saja agar tidak terkena elemen kloning.
+            var footer = $(api.table().footer());
+            footer.find('#vssFilteredQty').text(filteredQty.toLocaleString('id-ID', {
+                maximumFractionDigits: 2
+            }));
+            footer.find('#vssTotalQty').text(totalQty.toLocaleString('id-ID', {
+                maximumFractionDigits: 2
+            }));
         }
 
     });
@@ -1936,22 +2347,34 @@ $(function () {
     });
 
     // =========================================
-    // UPDATE TOTAL QTY TANPA REDRAW DATATABLES
-    // Redraw setiap ketikan membuat input kehilangan fokus.
+    // UPDATE QTY TANPA REDRAW DATATABLES
     // =========================================
     function refreshVssTotalQty() {
-        var total = 0;
+        var filteredQty = 0;
+        var totalQty = 0;
 
-        table.rows({ search: 'applied' }).nodes().each(function (row) {
-            var field = row.querySelector('input[name="qty"]');
-            var value = field ? parseFloat(field.value) : 0;
+        function parseQty(rowNode) {
+            if (!rowNode) return 0;
+            var field = rowNode.querySelector('input[name="qty"]');
+            if (!field) return 0;
+            var raw = String(field.value || '0').trim().replace(',', '.');
+            var value = parseFloat(raw);
+            return Number.isFinite(value) ? value : 0;
+        }
 
-            if (Number.isFinite(value)) {
-                total += value;
-            }
+        table.rows({ search: 'applied', page: 'all' }).every(function () {
+            filteredQty += parseQty(this.node());
         });
 
-        $('#vssTotalQty').text(total.toLocaleString('id-ID', {
+        table.rows({ search: 'none', page: 'all' }).every(function () {
+            totalQty += parseQty(this.node());
+        });
+
+        var footer = $(table.table().footer());
+        footer.find('#vssFilteredQty').text(filteredQty.toLocaleString('id-ID', {
+            maximumFractionDigits: 2
+        }));
+        footer.find('#vssTotalQty').text(totalQty.toLocaleString('id-ID', {
             maximumFractionDigits: 2
         }));
     }
