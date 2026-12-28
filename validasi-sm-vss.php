@@ -929,10 +929,31 @@ mysqli_stmt_close($stmtFilters);
             min-width: 155px;
         }
 
+        #vssTable thead th:nth-child(7),
+        #vssTable tbody td:nth-child(7) {
+            min-width: 128px;
+        }
+
+        #vssTable thead th:nth-child(8),
+        #vssTable tbody td:nth-child(8) {
+            min-width: 88px;
+        }
+
+        /* Size dibuat lebih lebar agar dropdown mudah disentuh di Android */
+        #vssTable .size-field {
+            min-width: 112px;
+            width: 112px;
+            padding-right: 24px;
+            font-size: 14px;
+        }
+
+        /* Qty lebih ringkas, tetapi tetap nyaman untuk input angka */
         #vssTable .qty-field {
-            min-width: 82px;
+            min-width: 76px;
+            width: 76px;
             text-align: right;
             font-variant-numeric: tabular-nums;
+            font-size: 14px;
         }
 
         #vssTable .action-buttons {
@@ -1626,7 +1647,7 @@ mysqli_stmt_close($stmtFilters);
                                             <td data-search="<?= e($row['size']) ?>">
 
                                                 <select form="<?= e($formId) ?>"
-                                                        class="form-control form-control-sm"
+                                                        class="form-control form-control-sm size-field"
                                                         name="size"
                                                         required>
 
