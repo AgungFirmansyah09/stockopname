@@ -164,6 +164,7 @@ $Style = mysqli_query($conn, "SELECT * FROM tbl_master_style");
                         <option value="Area-Finishing">Finishing</option>
                         <option value="Area-Cementing">Cementing</option>
                         <option value="Area-Lasting">Lasting</option>
+                        <option value="Area-CTPAT-2">Area-CTPAT-2</option>
                       </select>
                     </div>
 
