@@ -35,7 +35,8 @@ if (isset($_GET['ncvs'])) {
               'Area-Lasting',
               'Area-Cementing',
               'Area-Finishing',
-              'Area-CTPAT'
+              'Area-CTPAT',
+              'Area-CTPAT-2'
           ),
           CASE
               WHEN status_set = 'SET' THEN 1
@@ -231,7 +232,7 @@ if (isset($_GET['ncvs'])) {
                         <option selected="selected" value="">Select Area</option>
                         <option value="Area-SM1">Supermarket-1</option>
                         <option value="Area-SM2">Supermarket-2</option>
-                        <option value="Area-Lasting, Area-Finishing, Area-Cementing, Area-CTPAT ">Assembly</option>
+                        <option value="Area-Lasting, Area-Finishing, Area-Cementing, Area-CTPAT, Area-CTPAT-2">Assembly</option>
                       </select>
                     </div>  
                 </div>
