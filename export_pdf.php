@@ -46,7 +46,8 @@ $areaQuery = mysqli_query($conn, "
         'Area-Lasting',
         'Area-Cementing',
         'Area-Finishing',
-        'Area-CTPAT'
+        'Area-CTPAT',
+        'Area-CTPAT-2'
     )
 ");
 
@@ -116,30 +117,52 @@ foreach ($areas as $index => $AREA_NAME) {
     $html .= headerTemplate($AREA_NAME, $NCVS, $PROD);
 
     // Ambil data untuk area ini
-    $rows = mysqli_query($conn, "
-        SELECT ncvs, area, style_name, category, status_set, size, qty
+    
+$rows = mysqli_query($conn, "
+        SELECT
+            ncvs,
+            area,
+            style_name,
+            category,
+            status_set,
+            size,
+            qty
         FROM tbl_transac
-        WHERE status_transac='For_Validation'
-          AND ncvs='$NCVS'
-          AND area='$AREA_NAME'
+        WHERE status_transac = 'For_Validation'
+        AND ncvs = '$NCVS'
+        AND area = '$AREA_NAME'
+
+        
         ORDER BY
+
+            -- 1. SET / NON-SET
             CASE
                 WHEN status_set = 'SET' THEN 1
                 WHEN status_set = 'NON-SET' THEN 2
                 ELSE 3
-            END,
+            END ASC,
+
+            -- 2. CATEGORY
             CASE
-                WHEN category LIKE 'SA.UPR.%' THEN 1
-                WHEN category LIKE 'SA.BTM.%' THEN 2
-                WHEN category LIKE 'SA.UCI.%' THEN 3
-                WHEN category LIKE 'SA.UTS.%' THEN 4
+                WHEN category = 'SA.UPR' THEN 1
+                WHEN category = 'SA.BTM' THEN 2
+                WHEN category = 'SA.UCI' THEN 3
+                WHEN category = 'SA.UTS' THEN 4
                 ELSE 5
-            END,
+            END ASC,
+
+            -- 3. STYLE
             style_name ASC,
-            category ASC,
+
+            -- 4. SIZE
             size ASC,
+
+            -- 5. LAST UPDATE
             last_update DESC
+
     ");
+
+
 
     $no = 1;
     $totalArea = 0;
