@@ -345,6 +345,11 @@ $Style = mysqli_query($conn, "SELECT * FROM tbl_master_style");
                             <label>016</label>
                             <input type="text" name="size[016]" class="form-control size-input" placeholder="0">
                             </div>
+
+                            <div class="col-2">
+                            <label>017</label>
+                            <input type="text" name="size[017]" class="form-control size-input" placeholder="0">
+                            </div>
                         </div>
                     </div>
                 </div>
