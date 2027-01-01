@@ -31,8 +31,12 @@ $sql = "
             'Area-SM2',
             'Area-Lasting',
             'Area-Cementing',
+            'Area-Cementing-1',
+            'Area-Cementing-2',
+            'Area-Cementing-3',
             'Area-Finishing',
-            'Area-CTPAT'
+            'Area-CTPAT',
+            'Area-CTPAT-2'
         ),
         CASE
             WHEN status_set = 'SET' THEN 1
